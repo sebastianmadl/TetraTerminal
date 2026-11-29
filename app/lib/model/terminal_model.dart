@@ -42,7 +42,7 @@ enum GroupAccess { open, listen, refused }
 enum MsgStatus { sending, sent, networkAccepted, delivered, failed, received }
 
 class ChatMessage {
-  ChatMessage({required this.peer, required this.outgoing, required this.text, required this.status, this.localId, this.immediate = false, DateTime? time})
+  ChatMessage({required this.peer, required this.outgoing, required this.text, required this.status, this.localId, this.immediate = false, this.group = false, this.from, DateTime? time})
       : time = time ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -53,6 +53,8 @@ class ChatMessage {
         't': time.millisecondsSinceEpoch,
         if (immediate) 'i': true,
         if (unread) 'u': true,
+        if (group) 'g': true,
+        if (from != null) 'f': from,
       };
 
   /// A stored message. One that was still being sent when the app closed
@@ -65,11 +67,17 @@ class ChatMessage {
       text: j['x'] as String? ?? '',
       status: status == MsgStatus.sending ? MsgStatus.failed : status,
       immediate: j['i'] as bool? ?? false,
+      group: j['g'] as bool? ?? false,
+      from: j['f'] as int?,
       time: DateTime.fromMillisecondsSinceEpoch(j['t'] as int? ?? 0),
     )..unread = j['u'] as bool? ?? false;
   }
 
   final int peer; // ISSI or GSSI of the conversation
+  /// Addressed to a group (GSSI): no delivery report, sender shown per message.
+  final bool group;
+  /// Sender of a received group message (in a private chat it is [peer]).
+  final int? from;
   final bool outgoing;
   final String text;
   final bool immediate;
@@ -744,7 +752,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       case AppEvent_TextReceived(:final from, :final to, :final text, :final immediate):
         // Group messages are filed under the group, private ones under the sender.
         final peer = to == settings.issi ? from : to;
-        messages.add(ChatMessage(peer: peer, outgoing: false, text: text, status: MsgStatus.received, immediate: immediate)..unread = openConversation != peer);
+        messages.add(ChatMessage(peer: peer, outgoing: false, text: text, status: MsgStatus.received, immediate: immediate, group: peer != from, from: from)..unread = openConversation != peer);
         _messagesChanged();
         if (immediate) toast = tr('Flash message from {0}: {1}', [from, text]);
         if (settings.messageAlert) {
@@ -1066,10 +1074,14 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   }
   void dtmf(String d) => _client?.sendDtmf(digit: d);
 
-  void sendText(int to, String text, {bool immediate = false}) {
+  /// Whether the conversation with [peer] is a group (GSSI): one of the own
+  /// talkgroups, or a conversation that already holds group messages.
+  bool isGroupPeer(int peer) => settings.talkgroups.any((t) => t.gssi == peer) || messages.any((x) => x.peer == peer && x.group);
+
+  void sendText(int to, String text, {bool immediate = false, bool? group}) {
     final id = _nextLocalId++;
-    final isGroup = settings.talkgroups.any((t) => t.gssi == to);
-    messages.add(ChatMessage(peer: to, outgoing: true, text: text, status: MsgStatus.sending, localId: id, immediate: immediate));
+    final isGroup = group ?? isGroupPeer(to);
+    messages.add(ChatMessage(peer: to, outgoing: true, text: text, status: MsgStatus.sending, localId: id, immediate: immediate, group: isGroup));
     _messagesChanged();
     // No SDS-TL report for group-addressed messages: every member would answer.
     _client?.sendText(localId: id, to: to, text: text, immediate: immediate, requestReport: !isGroup);

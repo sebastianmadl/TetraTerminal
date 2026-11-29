@@ -486,7 +486,7 @@ class RecentsList extends StatelessWidget {
       case 'call':
         onCall(e.issi);
       case 'message':
-        await Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: e.issi, title: name)));
+        await Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: e.issi, title: name, group: false)));
       case 'contact':
         await editContact(context, m, contact, issi: e.issi);
     }

@@ -56,7 +56,8 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 **Messages and location**
 - Text messages (SDS) to radios and groups with delivery reports and flash
   messages, kept across restarts, with a tone, a notification and unread
-  counters.
+  counters. When writing you choose subscriber (ISSI) or group (GSSI); in a
+  group chat every message shows who sent it.
 - LIP location reports, sent and received, also in the background.
 
 **Contacts**
@@ -111,6 +112,7 @@ The pictures are rendered from the app's code with sample data
 | PoC radios (Hytera P60): hardware PTT key, channel knob, status LED | ✅ in app |
 | Incoming private calls ring like a phone call (iOS CallKit, Android call notification), ring tone choice | ✅ checked on a device |
 | Messages: new-message search, tone and notification, unread counters, kept across restarts | ✅ checked on a device |
+| Group SDS: ISSI / GSSI choice when writing, sender per message in group chats, message button in the group menu and the group list | ✅ in app |
 | German and English | ✅ in app |
 
 "Live-tested" means two instances of the client exchanged it through a real
@@ -289,7 +291,10 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
   lower-priority private call for a pre-emptive incoming call, and picks
   which call's audio to play by priority.
 * **SDS**: text uses PID 0x82 (0x89 for flash) with SDS-TL; reports are
-  requested for private messages only. LIP uses PID 0x0A short location
+  requested for private messages only. A group SDS is an ordinary SDS whose
+  destination is the GSSI: brew-server passes it to every connection with
+  that group affiliated. Radios on a FlowStation get it only when the station
+  and the server use the `group-sds` extension. LIP uses PID 0x0A short location
   reports (76 bits), validated against the live Athens beacon in
   brew-server's tests.
 

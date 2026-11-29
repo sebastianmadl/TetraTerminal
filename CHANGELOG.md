@@ -9,6 +9,28 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.6.4 (2026-11-29)
+
+- Group SDS. "New message" has a choice "Subscriber (ISSI) | Group (GSSI)":
+  a typed number is sent to that kind of address, and on "Group" the list
+  shows your talkgroups. A group message asks for no delivery report (every
+  member would answer).
+- Group chats show the sender above each received message (name from your
+  contacts, the radio or RadioID.net, one colour per sender), the subtitle
+  "Group · GSSI …" and the line "To everyone in … · no delivery report"
+  above the text field. The conversation list shows the sender in front of
+  the last message.
+- A group SDS for a group that is not in your list gets its own
+  conversation "TG <GSSI>" with the group icon (before, it looked like a
+  private chat and the sender was lost). The sender is now stored with the
+  message.
+- Writing to a group: "Message" in the group menu on the Radio tab (next to
+  "Edit groups") and a message button on every row of Contacts > Groups
+  (not on small PoC screens, the group menu has it there).
+- Note: radios on a FlowStation receive a group SDS from the app only when
+  the station and the server use the `group-sds` extension; app to app works
+  with any brew-server. *(not yet verified on a device)*
+
 ## 1.6.3 (2026-11-29)
 
 - iOS bundle id is now `org.tmoaustria.tetraterminal` (was

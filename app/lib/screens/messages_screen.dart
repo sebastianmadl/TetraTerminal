@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../model/contacts.dart';
+import '../model/settings.dart';
 import '../model/terminal_model.dart';
 import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
@@ -12,6 +14,14 @@ String _time(BuildContext context, DateTime t) {
   final now = DateTime.now();
   if (now.difference(t).inHours < 24 && now.day == t.day) return TimeOfDay.fromDateTime(t).format(context);
   return '${t.day}.${t.month}.';
+}
+
+/// Name of a conversation: the talkgroup's name, "TG <gssi>" for another
+/// group, else the contact / callsign of the ISSI.
+String conversationTitle(TerminalModel m, int peer) {
+  final tg = m.settings.talkgroups.where((t) => t.gssi == peer).firstOrNull;
+  if (tg != null) return tg.name;
+  return m.isGroupPeer(peer) ? 'TG $peer' : m.nameOf(peer);
 }
 
 /// SDS conversations: one row per peer (radio or group).
@@ -26,12 +36,8 @@ class MessagesScreen extends StatelessWidget {
     for (final msg in m.messages.reversed) {
       if (!peers.contains(msg.peer)) peers.add(msg.peer);
     }
-    String label(int peer) {
-      final tg = m.settings.talkgroups.where((t) => t.gssi == peer).firstOrNull;
-      return tg != null ? tg.name : m.nameOf(peer);
-    }
-
-    bool isGroup(int peer) => m.settings.talkgroups.any((t) => t.gssi == peer);
+    String label(int peer) => conversationTitle(m, peer);
+    bool isGroup(int peer) => m.isGroupPeer(peer);
 
     return TabPage(
       title: 'Messages',
@@ -74,7 +80,7 @@ class MessagesScreen extends StatelessWidget {
                       child: Icon(isGroup(p) ? CupertinoIcons.person_3_fill : CupertinoIcons.person_fill, size: 20, color: isGroup(p) ? Colors.white : scheme.onSurfaceVariant),
                     ),
                     title: label(p),
-                    subtitle: '${last.outgoing ? '${tr('You')}: ' : ''}${last.text}',
+                    subtitle: '${last.outgoing ? '${tr('You')}: ' : last.group && last.from != null ? '${m.nameOf(last.from!)}: ' : ''}${last.text}',
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       if (m.locations[p] != null) Icon(CupertinoIcons.location_solid, size: 14, color: scheme.outline),
                       const SizedBox(width: 4),
@@ -82,7 +88,7 @@ class MessagesScreen extends StatelessWidget {
                       if (m.unreadMessages(p) > 0) Padding(padding: const EdgeInsets.only(left: 6), child: Badge(label: Text('${m.unreadMessages(p)}'))),
                       if (isApple(context)) const CupertinoListTileChevron(),
                     ]),
-                    onTap: () => Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: p, title: label(p)))),
+                    onTap: () => Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: p, title: label(p), group: isGroup(p)))),
                   ));
                 }),
             ]),
@@ -96,28 +102,43 @@ class MessagesScreen extends StatelessWidget {
 /// below it what matches, from the own lists (contacts, talkgroups) and from
 /// the RadioID.net database. A callsign with several IDs lists each ID.
 class NewMessageScreen extends StatefulWidget {
-  const NewMessageScreen({super.key});
+  const NewMessageScreen({super.key, this.group = false, this.initialQuery = ''});
+  /// Opens on "Group (GSSI)".
+  final bool group;
+  final String initialQuery;
   @override
   State<NewMessageScreen> createState() => _NewMessageScreenState();
 }
 
-class _NewMessageScreenState extends State<NewMessageScreen> {
-  String _query = '';
+/// What a typed number means: a subscriber (ISSI) or a group (GSSI).
+enum MessageTarget { issi, gssi }
 
-  void _open(int peer, String title) =>
-      Navigator.pushReplacement(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: peer, title: title)));
+class _NewMessageScreenState extends State<NewMessageScreen> {
+  late String _query = widget.initialQuery;
+  late MessageTarget _target = widget.group ? MessageTarget.gssi : MessageTarget.issi;
+  late final _field = TextEditingController(text: widget.initialQuery);
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _open(int peer, String title, {required bool group}) =>
+      Navigator.pushReplacement(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: peer, title: title, group: group)));
 
   @override
   Widget build(BuildContext context) {
     final m = context.watch<TerminalModel>();
     final scheme = Theme.of(context).colorScheme;
+    final gssi = _target == MessageTarget.gssi;
     final q = _query.trim().toLowerCase();
     final number = int.tryParse(q);
     bool hit(String name, int id) => q.isEmpty || name.toLowerCase().contains(q) || '$id'.contains(q);
-    final contacts = m.contacts.contacts.where((c) => hit(c.name, c.issi)).toList();
-    final groups = m.settings.talkgroups.where((t) => hit(t.name, t.gssi)).toList();
+    final contacts = gssi ? <Contact>[] : m.contacts.contacts.where((c) => hit(c.name, c.issi)).toList();
+    final groups = gssi ? m.settings.talkgroups.where((t) => hit(t.name, t.gssi)).toList() : <Talkgroup>[];
     final own = {...contacts.map((c) => c.issi), ...groups.map((t) => t.gssi)};
-    final db = m.contacts.searchRadioId(q).where((r) => !own.contains(r.issi)).toList();
+    final db = gssi ? <({int issi, RadioIdEntry entry})>[] : m.contacts.searchRadioId(q).where((r) => !own.contains(r.issi)).toList();
     final direct = number != null && number > 0 && number <= 0xFFFFFF && !own.contains(number);
 
     Widget icon(IconData i, {bool group = false}) => CircleAvatar(
@@ -132,33 +153,52 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(Tokens.gutter, 4, Tokens.gutter, 8),
           child: isApple(context)
-              ? CupertinoSearchTextField(autofocus: true, placeholder: tr('Number, name or callsign'), onChanged: (v) => setState(() => _query = v))
+              ? CupertinoSearchTextField(controller: _field, autofocus: true, placeholder: tr(gssi ? 'GSSI or group name' : 'Number, name or callsign'), onChanged: (v) => setState(() => _query = v))
               : TextField(
+                  controller: _field,
                   autofocus: true,
-                  decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr('Number, name or callsign')),
+                  decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tr(gssi ? 'GSSI or group name' : 'Number, name or callsign')),
                   onChanged: (v) => setState(() => _query = v),
                 ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Tokens.gutter, 0, Tokens.gutter, 6),
+          child: SizedBox(
+            width: double.infinity,
+            child: Segments<MessageTarget>(
+              items: const {MessageTarget.issi: 'Subscriber (ISSI)', MessageTarget.gssi: 'Group (GSSI)'},
+              value: _target,
+              onChanged: (v) => setState(() => _target = v),
+            ),
+          ),
         ),
         Expanded(
           child: ListView(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, children: [
             if (direct)
               Section(children: [
-                Tile(
-                  leading: icon(CupertinoIcons.number),
-                  title: tr('Write to {0}', [number]),
-                  subtitle: m.contacts.radioIdOf(number)?.callsign ?? 'ISSI or GSSI',
-                  onTap: () => _open(number, m.nameOf(number)),
-                ),
+                gssi
+                    ? Tile(
+                        leading: icon(CupertinoIcons.person_3_fill, group: true),
+                        title: tr('Write to group {0}', [number]),
+                        subtitle: tr('GSSI · to every member, no delivery report'),
+                        onTap: () => _open(number, 'TG $number', group: true),
+                      )
+                    : Tile(
+                        leading: icon(CupertinoIcons.number),
+                        title: tr('Write to {0}', [number]),
+                        subtitle: m.contacts.radioIdOf(number)?.callsign ?? 'ISSI',
+                        onTap: () => _open(number, m.nameOf(number), group: false),
+                      ),
               ]),
             if (contacts.isNotEmpty)
               Section(header: 'Contacts', children: [
                 for (final c in contacts)
-                  Tile(leading: icon(CupertinoIcons.person_fill), title: c.name, subtitle: 'ISSI ${c.issi}', onTap: () => _open(c.issi, c.name)),
+                  Tile(leading: icon(CupertinoIcons.person_fill), title: c.name, subtitle: 'ISSI ${c.issi}', onTap: () => _open(c.issi, c.name, group: false)),
               ]),
             if (groups.isNotEmpty)
               Section(header: 'Groups', children: [
                 for (final t in groups)
-                  Tile(leading: icon(CupertinoIcons.person_3_fill, group: true), title: t.name, subtitle: 'GSSI ${t.gssi}', onTap: () => _open(t.gssi, t.name)),
+                  Tile(leading: icon(CupertinoIcons.person_3_fill, group: true), title: t.name, subtitle: 'GSSI ${t.gssi}', onTap: () => _open(t.gssi, t.name, group: true)),
               ]),
             if (db.isNotEmpty)
               Section(header: 'RadioID.net', children: [
@@ -167,14 +207,16 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                     leading: icon(CupertinoIcons.antenna_radiowaves_left_right),
                     title: [r.entry.callsign, if (r.entry.firstName.isNotEmpty) r.entry.firstName].join(' · '),
                     subtitle: 'ISSI ${r.issi}',
-                    onTap: () => _open(r.issi, r.entry.callsign),
+                    onTap: () => _open(r.issi, r.entry.callsign, group: false),
                   ),
               ]),
             if (!direct && contacts.isEmpty && groups.isEmpty && db.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(32),
                 child: Tx(
-                  q.isEmpty ? 'Type a number, or search your contacts, groups and the callsign database.' : 'Nothing found. Type the number (ISSI or GSSI) to write to it directly.',
+                  gssi
+                      ? (q.isEmpty ? 'Type a GSSI, or pick one of your groups.' : 'Nothing found. Type the GSSI to write to that group directly.')
+                      : (q.isEmpty ? 'Type a number, or search your contacts and the callsign database.' : 'Nothing found. Type the ISSI to write to it directly.'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: scheme.onSurfaceVariant),
                 ),
@@ -187,9 +229,11 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
 }
 
 class ConversationScreen extends StatefulWidget {
-  const ConversationScreen({super.key, required this.peer, required this.title});
+  const ConversationScreen({super.key, required this.peer, required this.title, this.group});
   final int peer;
   final String title;
+  /// A group conversation (GSSI); null: decided from the talkgroups and the messages.
+  final bool? group;
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
@@ -224,20 +268,30 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final msgs = m.messages.where((x) => x.peer == widget.peer).toList();
     final loc = m.locations[widget.peer];
     final outgoingColor = isApple(context) ? const Color(0xFF0A84FF) : scheme.primary;
+    final group = widget.group ?? m.isGroupPeer(widget.peer);
+    final tg = m.settings.talkgroups.where((t) => t.gssi == widget.peer).firstOrNull;
 
     void send() {
       final t = _text.text.trim();
       if (t.isEmpty || m.link != LinkState.online) return;
       Haptics.select();
-      m.sendText(widget.peer, t, immediate: _flash);
+      m.sendText(widget.peer, t, immediate: _flash, group: group);
       _text.clear();
       setState(() => _flash = false);
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title), centerTitle: isApple(context)),
+      appBar: AppBar(
+        centerTitle: isApple(context),
+        title: group
+            ? Column(crossAxisAlignment: isApple(context) ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
+                Text(widget.title),
+                Text(tr('Group · GSSI {0}', [widget.peer]), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: scheme.onSurfaceVariant)),
+              ])
+            : Text(widget.title),
+      ),
       body: Column(children: [
-        if (loc != null)
+        if (loc != null && !group)
           Container(
             margin: const EdgeInsets.fromLTRB(Tokens.gutter, 4, Tokens.gutter, 4),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -262,6 +316,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
             itemBuilder: (_, i) {
               final msg = msgs[msgs.length - 1 - i];
               final fg = msg.outgoing ? Colors.white : scheme.onSurface;
+              // In a group: the sender above each received message, once per run.
+              final prev = i + 1 < msgs.length ? msgs[msgs.length - 2 - i] : null;
+              final sender = group && !msg.outgoing && msg.from != null && (prev == null || prev.outgoing || prev.from != msg.from) ? msg.from : null;
               return Align(
                 alignment: msg.outgoing ? Alignment.centerRight : Alignment.centerLeft,
                 child: Container(
@@ -273,20 +330,44 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     borderRadius: BorderRadius.circular(18),
                     border: msg.immediate ? Border.all(color: Tokens.emergency, width: 2) : null,
                   ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  // Received text starts at the left edge, under the sender.
+                  child: IntrinsicWidth(
+                    child: Column(crossAxisAlignment: msg.outgoing ? CrossAxisAlignment.end : CrossAxisAlignment.stretch, children: [
+                    if (sender != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(m.nameOf(sender), style: TextStyle(color: senderColor(sender), fontSize: 13, fontWeight: FontWeight.w600)),
+                      ),
                     if (msg.immediate) Tx('FLASH', style: TextStyle(color: msg.outgoing ? Colors.white : Tokens.emergency, fontSize: 11, fontWeight: FontWeight.w700)),
                     Text(msg.text, style: TextStyle(color: fg, fontSize: 16)),
                     const SizedBox(height: 2),
-                    Row(mainAxisSize: MainAxisSize.min, children: [
+                    Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.end, children: [
                       Text(TimeOfDay.fromDateTime(msg.time).format(context), style: TextStyle(color: fg.withValues(alpha: .7), fontSize: 11)),
                       if (msg.outgoing) ...[const SizedBox(width: 4), _StatusIcon(msg.status, color: fg.withValues(alpha: .8))],
                     ]),
                   ]),
+                  ),
                 ),
               );
             },
           ),
         ),
+        if (group)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Tokens.gutter, 4, Tokens.gutter, 0),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(CupertinoIcons.person_3_fill, size: 14, color: scheme.outline),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  tr('To everyone in {0} · no delivery report', [tg?.name ?? 'TG ${widget.peer}']),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: scheme.outline),
+                ),
+              ),
+            ]),
+          ),
         SafeArea(
           top: false,
           child: Padding(
@@ -312,7 +393,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     maxLines: 4,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => send(),
-                    decoration: InputDecoration(hintText: tr('Message'), counterText: '', border: InputBorder.none, isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 10)),
+                    decoration: InputDecoration(hintText: tr(group ? 'Message to the group' : 'Message'), hintMaxLines: 1, counterText: '', border: InputBorder.none, isDense: true, contentPadding: const EdgeInsets.symmetric(vertical: 10)),
                   ),
                 ),
               ),
@@ -329,6 +410,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ]),
     );
   }
+}
+
+/// A steady colour per sender, so a group chat reads at a glance.
+Color senderColor(int issi) {
+  const palette = [Color(0xFFE8590C), Color(0xFF2F9E44), Color(0xFF7048E8), Color(0xFFD6336C), Color(0xFF1971C2), Color(0xFF0C8599), Color(0xFFB08800)];
+  return palette[issi % palette.length];
 }
 
 class _StatusIcon extends StatelessWidget {

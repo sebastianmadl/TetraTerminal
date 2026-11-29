@@ -658,4 +658,18 @@ const german = <String, String>{
   'Not in your contacts': 'Nicht in deinen Kontakten',
   'Nothing found. Type the number (ISSI) to call it or write to it directly.':
       'Nichts gefunden. Tipp die Nummer (ISSI) ein, um sie direkt anzurufen oder ihr zu schreiben.',
+  // Group SDS
+  'GSSI or group name': 'GSSI oder Gruppenname',
+  'Subscriber (ISSI)': 'Teilnehmer (ISSI)',
+  'Group (GSSI)': 'Gruppe (GSSI)',
+  'Write to group {0}': 'An Gruppe {0} schreiben',
+  'GSSI · to every member, no delivery report': 'GSSI · an alle Mitglieder, ohne Zustellbestätigung',
+  'Type a GSSI, or pick one of your groups.': 'GSSI eingeben oder eine deiner Gruppen wählen.',
+  'Nothing found. Type the GSSI to write to that group directly.': 'Nichts gefunden. Gib die GSSI ein, um direkt an die Gruppe zu schreiben.',
+  'Type a number, or search your contacts and the callsign database.': 'Nummer eingeben oder in Kontakten und der Rufzeichen-Datenbank suchen.',
+  'Nothing found. Type the ISSI to write to it directly.': 'Nichts gefunden. Gib die ISSI ein, um direkt zu schreiben.',
+  'Group · GSSI {0}': 'Gruppe · GSSI {0}',
+  'To everyone in {0} · no delivery report': 'An alle in {0} · ohne Zustellbestätigung',
+  'Message to the group': 'Nachricht an die Gruppe',
+  'Message to {0}': 'Nachricht an {0}',
 };

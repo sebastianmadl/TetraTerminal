@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../model/contacts.dart';
 import '../model/settings.dart';
 import '../model/terminal_model.dart';
+import 'messages_screen.dart';
 import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
 import '../ui/level_meter.dart';
@@ -196,19 +197,43 @@ class _GroupMenu extends StatelessWidget {
             for (final t in tgs) _GroupMenuRow(m, t),
           ]),
         ),
-        if (onManageGroups != null)
-          InkWell(
-            onTap: () {
-              Navigator.pop(context);
-              onManageGroups!();
-            },
-            child: Container(
-              height: 46,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(border: Border(top: hair)),
-              child: Tx('Edit groups', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.primary)),
-            ),
-          ),
+        // Footer: message to the selected group | edit groups, one row (fits a PoC screen).
+        Container(
+          height: 46,
+          decoration: BoxDecoration(border: Border(top: hair)),
+          child: Row(children: [
+            if (tgs.any((t) => t.gssi == m.selectedGssi))
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    final sel = tgs.firstWhere((t) => t.gssi == m.selectedGssi);
+                    Navigator.pop(context);
+                    Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: sel.gssi, title: sel.name, group: true)));
+                  },
+                  child: Center(
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(CupertinoIcons.chat_bubble_2_fill, size: 18, color: scheme.primary),
+                      const SizedBox(width: 6),
+                      Tx('Message', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.primary)),
+                      if (m.unreadMessages(m.selectedGssi) > 0) Padding(padding: const EdgeInsets.only(left: 6), child: Badge(label: Text('${m.unreadMessages(m.selectedGssi)}'))),
+                    ]),
+                  ),
+                ),
+              ),
+            if (onManageGroups != null) ...[
+              Container(width: .5, height: 26, color: scheme.outlineVariant),
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    Navigator.pop(context);
+                    onManageGroups!();
+                  },
+                  child: Center(child: Tx('Edit groups', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.primary))),
+                ),
+              ),
+            ],
+          ]),
+        ),
       ]),
     );
   }
@@ -419,6 +444,14 @@ class _TalkgroupRow extends StatelessWidget {
         title: t.name,
         subtitle: subtitle,
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          // Not on a small PoC screen: the name would have no room (message from the group menu there).
+          if (MediaQuery.sizeOf(context).width >= 360)
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: tr('Message to {0}', [t.name]),
+            icon: Icon(pick(context, Icons.chat_bubble_outline, CupertinoIcons.chat_bubble), color: Theme.of(context).colorScheme.primary),
+            onPressed: () => Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: t.gssi, title: t.name, group: true))),
+          ),
           // Named, so it is not taken for "group on/off".
           Tx('Scan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: .3, color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(width: 6),

@@ -30,7 +30,7 @@ class ContactsScreenState extends State<ContactsScreen> {
   void showGroups() => setState(() => _groups = true);
 
   void _message(int issi, String title) =>
-      Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: issi, title: title)));
+      Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: issi, title: title, group: false)));
 
   /// Message and call buttons at the end of every row.
   Widget _buttons(int issi, String title) {
