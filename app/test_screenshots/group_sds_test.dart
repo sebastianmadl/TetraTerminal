@@ -10,15 +10,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tetra_terminal/ui/glass.dart';
 import 'package:tetra_terminal/model/settings.dart';
 import 'package:tetra_terminal/model/contacts.dart';
 import 'package:tetra_terminal/model/terminal_model.dart';
 import 'package:tetra_terminal/screens/home_screen.dart';
 import 'package:tetra_terminal/screens/messages_screen.dart';
-import 'package:tetra_terminal/screens/settings_screen.dart';
 import 'package:tetra_terminal/ui/l10n.dart';
-import 'package:tetra_terminal/src/rust/api.dart';
 import 'package:tetra_terminal/ui/theme.dart';
 
 Future<void> _font(String family, List<String> files) async {
