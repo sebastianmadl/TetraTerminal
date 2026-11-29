@@ -9,7 +9,7 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
-## 1.6.3 (unreleased)
+## 1.6.3 (2026-11-29)
 
 - iOS bundle id is now `org.tmoaustria.tetraterminal` (was
   `org.tetra.terminal.tetraTerminal`). iOS installs it as a new app beside
