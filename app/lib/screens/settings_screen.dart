@@ -679,12 +679,6 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                     onTap: () => setState(() {}),
                   ),
                 ),
-                SwitchRow(
-                  title: 'Microphone as in a phone call',
-                  subtitle: 'Try this if a plugged speaker microphone is not used',
-                  value: s.micCallPath,
-                  onChanged: (v) => set(() => s.micCallPath = v),
-                ),
                 FutureBuilder<String?>(
                   future: PocPtt.micInfo(),
                   builder: (context, snap) => Tile(

@@ -340,7 +340,6 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(settings.save());
     };
     audio.captureTx = settings.txCapture;
-    audio.micCallPath = settings.micCallPath;
     audio.noiseSuppression = settings.noiseSuppression;
     audio.rxLevel = settings.rxLevel;
     audio.rxGainDb = settings.rxGainDb;
@@ -1205,7 +1204,6 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     audio.micGainDb = s.micGainDb;
     audio.txAutoLevel = s.micAuto;
     audio.captureTx = s.txCapture;
-    audio.micCallPath = s.micCallPath;
     audio.noiseSuppression = s.noiseSuppression;
     audio.rxLevel = s.rxLevel;
     audio.rxGainDb = s.rxGainDb;

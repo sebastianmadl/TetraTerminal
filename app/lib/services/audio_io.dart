@@ -98,15 +98,22 @@ class AudioIO {
   /// the model; null or a `false` answer means the device has no such mode.
   Future<bool> Function(String state)? pocAudio;
 
-  /// Android: PTT audio is recorded through the phone-call microphone path
-  /// too (see [androidMicSource]). Applies from the next transmission.
-  bool micCallPath = false;
-
-  Future<void> _pocAudio({required bool mic, bool duplex = false}) async {
+  /// Whether the device took the mode, i.e. is such a radio.
+  Future<bool> _pocAudio({required bool mic, bool duplex = false}) async {
     try {
-      await pocAudio?.call(pocAudioState(mic: mic, duplex: duplex));
+      return await pocAudio?.call(pocAudioState(mic: mic, duplex: duplex)) ?? false;
     } catch (_) {
       // Best effort: capture goes on with whatever microphone Android picks.
+      return false;
+    }
+  }
+
+  /// The audio inputs Android lists right now (empty if it cannot tell).
+  Future<List<AndroidAudioDeviceType>> _androidInputs() async {
+    try {
+      return [for (final d in await AndroidAudioManager().getDevices(AndroidGetAudioDevicesFlags.inputs)) d.type];
+    } catch (_) {
+      return const [];
     }
   }
 
@@ -355,10 +362,11 @@ class AudioIO {
       }
     } else {
       // Before the recorder opens: the driver picks the microphone then.
-      await _pocAudio(mic: true, duplex: voiceProcessing);
+      final poc = await _pocAudio(mic: true, duplex: voiceProcessing);
+      final callPath = pocCallPath(pocDevice: poc, inputs: poc ? await _androidInputs() : const []);
       final Stream<Uint8List> stream;
       try {
-        stream = await _startRecorder(voiceProcessing);
+        stream = await _startRecorder(voiceProcessing, callPath);
       } catch (_) {
         await _pocAudio(mic: false);
         rethrow;
@@ -368,7 +376,7 @@ class AudioIO {
     await _applyRoute();
   }
 
-  Future<Stream<Uint8List>> _startRecorder(bool voiceProcessing) => _recorder.startStream(RecordConfig(
+  Future<Stream<Uint8List>> _startRecorder(bool voiceProcessing, bool callPath) => _recorder.startStream(RecordConfig(
         encoder: AudioEncoder.pcm16bits,
         sampleRate: _micRate,
         numChannels: 1,
@@ -380,8 +388,9 @@ class AudioIO {
           // echo canceller (call mode and voice-call playback are already set,
           // see AndroidRoute). Otherwise the plain mic: on Samsung (and others)
           // voiceCommunication yields near-silent input unless the whole
-          // system is in call mode. [micCallPath] takes it for PTT as well.
-          audioSource: androidMicSource(duplex: voiceProcessing, callPath: micCallPath),
+          // system is in call mode. A PoC radio's speaker microphone is the
+          // exception, see [pocCallPath].
+          audioSource: androidMicSource(duplex: voiceProcessing, callPath: callPath),
         ),
       ));
 
@@ -558,10 +567,18 @@ bool? iosSpeakerOf(List<AVAudioSessionPort?> outputs) {
 /// closed again.
 String pocAudioState({required bool mic, bool duplex = false}) => !mic ? 'off' : (duplex ? 'duplex' : 'half');
 
+/// A Hytera PoC radio with a speaker microphone plugged in records PTT audio
+/// through the phone-call path, as the radio's own PoC app does: the firmware
+/// sets level and filters for the accessory there. On the plain microphone
+/// path the speaker microphone came in far too loud and crackling (P60),
+/// while the built-in microphone sounds right on the plain path and stays
+/// there.
+bool pocCallPath({required bool pocDevice, required Iterable<AndroidAudioDeviceType> inputs}) =>
+    pocDevice && inputs.any((t) => t == AndroidAudioDeviceType.wiredHeadset || t == AndroidAudioDeviceType.usbHeadset);
+
 /// The Android recording source: the phone-call path in a full-duplex call
-/// (it carries the echo canceller) or when the user asked for it ([callPath]:
-/// some radios take an external speaker microphone only there), else the plain
-/// microphone.
+/// (it carries the echo canceller) or for a PoC radio's speaker microphone
+/// ([callPath], see [pocCallPath]), else the plain microphone.
 AndroidAudioSource androidMicSource({required bool duplex, bool callPath = false}) =>
     duplex || callPath ? AndroidAudioSource.voiceCommunication : AndroidAudioSource.mic;
 

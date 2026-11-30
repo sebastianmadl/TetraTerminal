@@ -16,10 +16,12 @@ tests but still wait for a test on real hardware.
   app announces a PoC call (the `poc_status` driver parameter, as the
   radio's own PoC app sets it); the app now does that while the microphone
   is open, for PTT and for full-duplex calls. Before, the built-in
-  microphone stayed in use. Settings > Keys and accessories shows the
-  microphone inputs Android lists, for checking, and has a switch
-  "Microphone as in a phone call" (off) that records PTT audio through the
-  phone-call microphone path, as that app does too. *(not yet verified on a device)*
+  microphone stayed in use. With a speaker
+  microphone plugged in, PTT audio is recorded through the phone-call
+  microphone path, as that app does too: on the plain path it came in far
+  too loud and crackling. The built-in microphone is unchanged. Settings >
+  Keys and accessories shows the microphone inputs Android lists.
+  *(switching seen working on a P60)*
 
 ## 1.6.6 (2026-11-30)
 

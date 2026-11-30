@@ -24,20 +24,19 @@ void main() {
     expect(pocAudioState(mic: false, duplex: true), 'off');
   });
 
-  test('Android microphone source: plain for PTT, the call path in duplex or on request', () {
+  test('PoC radio: the call path only with a speaker microphone plugged in, never on other devices', () {
+    const builtIn = [AndroidAudioDeviceType.builtInMic, AndroidAudioDeviceType.telephony];
+    expect(pocCallPath(pocDevice: true, inputs: builtIn), isFalse, reason: 'the built-in microphone stays on the plain path');
+    expect(pocCallPath(pocDevice: true, inputs: [...builtIn, AndroidAudioDeviceType.wiredHeadset]), isTrue);
+    expect(pocCallPath(pocDevice: true, inputs: [...builtIn, AndroidAudioDeviceType.usbHeadset]), isTrue);
+    expect(pocCallPath(pocDevice: true, inputs: const []), isFalse);
+    expect(pocCallPath(pocDevice: false, inputs: [...builtIn, AndroidAudioDeviceType.wiredHeadset]), isFalse, reason: 'a normal phone with a headset');
+  });
+
+  test('Android microphone source: plain for PTT, the call path in duplex or for a speaker microphone', () {
     expect(androidMicSource(duplex: false), AndroidAudioSource.mic);
     expect(androidMicSource(duplex: true), AndroidAudioSource.voiceCommunication);
     expect(androidMicSource(duplex: false, callPath: true), AndroidAudioSource.voiceCommunication);
-  });
-
-  test('the call-path microphone switch is off by default and survives a save', () async {
-    SharedPreferences.setMockInitialValues({});
-    Settings.secrets = _Secrets();
-    final s = Settings();
-    expect(s.micCallPath, isFalse);
-    s.micCallPath = true;
-    await s.save();
-    expect((await Settings.load()).micCallPath, isTrue);
   });
 
   test('loudspeaker mode moves off the receiver if iOS fell back to it', () {
