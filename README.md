@@ -58,7 +58,8 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
   messages, kept across restarts, with a tone, a notification and unread
   counters. When writing you choose subscriber (ISSI) or group (GSSI); in a
   group chat every message shows who sent it.
-- LIP location reports, sent and received, also in the background.
+- LIP location reports, sent and received, also in the background, with a
+  status line (last fix, last report). PoC radios use the device's own GPS.
 
 **Contacts**
 - Own contacts with favourites; one search across your contacts and the

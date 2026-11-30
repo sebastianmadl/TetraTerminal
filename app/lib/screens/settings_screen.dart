@@ -494,6 +494,16 @@ class DisplaySettings extends StatelessWidget {
       );
 }
 
+/// What the location updates deliver: the time of the last fix, why there is
+/// none, or that they do not run (offline, or no ISSI to send to).
+String lipFixStatus(BuildContext context, TerminalModel m) {
+  final l = m.location;
+  if (l.error != null) return tr(l.error!);
+  if (!l.running) return tr(m.settings.lipDestination <= 0 ? 'no ISSI to send to' : 'not running (offline)');
+  if (l.lastFixAt == null) return tr('waiting for a fix');
+  return TimeOfDay.fromDateTime(l.lastFixAt!).format(context);
+}
+
 class LocationSettings extends StatelessWidget {
   const LocationSettings({super.key});
   @override
@@ -509,7 +519,9 @@ class LocationSettings extends StatelessWidget {
             ],
           ]),
           if (s.lipEnabled)
-            Section(children: [
+            Section(header: 'Status', footer: m.location.onDeviceGps ? 'The position comes from the GPS receiver of this device.' : null, children: [
+              Tile(title: 'Last fix', trailing: Text(lipFixStatus(context, m))),
+              Tile(title: 'Last report sent', trailing: Text(m.location.lastSentAt == null ? tr('none yet') : TimeOfDay.fromDateTime(m.location.lastSentAt!).format(context))),
               Tile(title: 'Send position now', leading: Icon(CupertinoIcons.location_fill, color: Theme.of(context).colorScheme.primary), onTap: m.sendLocationNow),
             ]),
         ],

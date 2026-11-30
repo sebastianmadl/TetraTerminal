@@ -127,7 +127,10 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Name to show for an ISSI (own contact, name sent by the radio, RadioID).
   String nameOf(int issi, {String? sentName}) => contacts.display(issi, sentName: sentName);
-  late final location = LocationService((loc, reason) => _client?.sendLocation(to: settings.lipDestination, location: loc, reason: reason));
+  late final location = LocationService(
+    (loc, reason) => _client?.sendLocation(to: settings.lipDestination, location: loc, reason: reason),
+    onChange: notifyListeners,
+  );
 
   TetraClient? _client;
 
@@ -554,6 +557,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_pump(c));
     if (settings.basestation) await _startControl();
     if (settings.lipEnabled && settings.lipDestination > 0) {
+      // PoC radios: the device's own GPS (their fused provider gives no fix).
+      location.deviceGps = Settings.isPocDevice();
       await location.start(Duration(seconds: settings.lipIntervalSeconds));
     } else {
       await location.stop();
@@ -1096,7 +1101,18 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     await settings.save();
   }
 
-  void sendLocationNow() => location.sendNow(LipReason.user);
+  void sendLocationNow() {
+    if (settings.lipDestination <= 0) {
+      toast = tr('Enter the ISSI to send to first');
+    } else if (_client == null) {
+      toast = tr('Not connected');
+    } else if (!location.sendNow(LipReason.user)) {
+      toast = tr(location.error ?? 'No position fix yet');
+    } else {
+      toast = tr('Position sent');
+    }
+    notifyListeners();
+  }
 
   /// Switches to another connection profile and connects with it.
   Future<void> switchProfile(String id) async {

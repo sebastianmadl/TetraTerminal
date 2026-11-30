@@ -672,4 +672,18 @@ const german = <String, String>{
   'To everyone in {0} · no delivery report': 'An alle in {0} · ohne Zustellbestätigung',
   'Message to the group': 'Nachricht an die Gruppe',
   'Message to {0}': 'Nachricht an {0}',
+  // LIP status
+  'Enter the ISSI to send to first': 'Zuerst die ISSI eintragen, an die gesendet wird',
+  'No position fix yet': 'Noch kein Standort-Fix',
+  'Position sent': 'Position gesendet',
+  'Location is switched off on this device': 'Der Standort ist an diesem Gerät ausgeschaltet',
+  'The app is not allowed to use the location': 'Die App darf den Standort nicht verwenden',
+  'The position comes from the GPS receiver of this device.': 'Die Position kommt vom GPS-Empfänger dieses Geräts.',
+  'Last fix': 'Letzter Fix',
+  'Last report sent': 'Letzte Meldung gesendet',
+  'none yet': 'noch keine',
+  'no ISSI to send to': 'keine Ziel-ISSI',
+  'not running (offline)': 'läuft nicht (offline)',
+  'waiting for a fix': 'warte auf Fix',
+  'Status': 'Status',
 };
