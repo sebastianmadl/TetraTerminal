@@ -5,9 +5,15 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:tetra_terminal/screens/settings_screen.dart' show clockTime;
 import 'package:tetra_terminal/services/location_service.dart';
 
 void main() {
+  test('the status shows the time with seconds', () {
+    expect(clockTime(DateTime(2026, 11, 30, 9, 18, 5)), '09:18:05');
+    expect(clockTime(DateTime(2026, 11, 30, 23, 0, 59)), '23:00:59');
+  });
+
   test('iOS keeps location updates running in the background', () {
     final s = lipLocationSettings(TargetPlatform.iOS) as AppleSettings;
     expect(s.allowBackgroundLocationUpdates, isTrue);

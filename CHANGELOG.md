@@ -15,8 +15,8 @@ tests but still wait for a test on real hardware.
   although its GPS had a fix. The app asked Google's fused location
   provider, which stays silent there. PoC radios now read the device's own
   GPS, and every Android device switches to it by itself when no fix came
-  within 30 seconds. *(not yet verified on a device)*
-- Settings > Location shows a status: time of the last fix (or why there is
+  within 30 seconds. *(seen working on a P60)*
+- Settings > Location shows a status: time (with seconds) of the last fix (or why there is
   none: waiting, location off, no permission, offline, no ISSI) and of the
   last report sent. "Send position now" answers with a note instead of doing
   nothing when there is no fix.

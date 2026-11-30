@@ -501,7 +501,14 @@ String lipFixStatus(BuildContext context, TerminalModel m) {
   if (l.error != null) return tr(l.error!);
   if (!l.running) return tr(m.settings.lipDestination <= 0 ? 'no ISSI to send to' : 'not running (offline)');
   if (l.lastFixAt == null) return tr('waiting for a fix');
-  return TimeOfDay.fromDateTime(l.lastFixAt!).format(context);
+  return clockTime(l.lastFixAt!);
+}
+
+/// Time of day with seconds (09:18:12): the reports are a minute apart, so
+/// the seconds tell which fix a report carried.
+String clockTime(DateTime t) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
 }
 
 class LocationSettings extends StatelessWidget {
@@ -521,7 +528,7 @@ class LocationSettings extends StatelessWidget {
           if (s.lipEnabled)
             Section(header: 'Status', footer: m.location.onDeviceGps ? 'The position comes from the GPS receiver of this device.' : null, children: [
               Tile(title: 'Last fix', trailing: Text(lipFixStatus(context, m))),
-              Tile(title: 'Last report sent', trailing: Text(m.location.lastSentAt == null ? tr('none yet') : TimeOfDay.fromDateTime(m.location.lastSentAt!).format(context))),
+              Tile(title: 'Last report sent', trailing: Text(m.location.lastSentAt == null ? tr('none yet') : clockTime(m.location.lastSentAt!))),
               Tile(title: 'Send position now', leading: Icon(CupertinoIcons.location_fill, color: Theme.of(context).colorScheme.primary), onTap: m.sendLocationNow),
             ]),
         ],
