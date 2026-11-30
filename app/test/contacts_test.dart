@@ -26,13 +26,22 @@ void main() {
     expect(parseRadioIdTsv(tsv), db);
   });
 
-  test('own contacts win over the radio\'s name and RadioID', () {
-    final book = ContactBook()..radioIdForTest = {2320972: (callsign: 'OE1ABC', firstName: 'Anna')};
-    expect(book.display(2320972), 'OE1ABC');
-    expect(book.display(2320972, sentName: 'Mobile 1'), 'Mobile 1');
+  test('the callsign stands on top, name and ISSI below it', () {
+    final book = ContactBook()..radioIdForTest = {2320972: (callsign: 'OE1ABC', firstName: 'Anna'), 2629001: (callsign: 'DL2XY', firstName: '')};
+    // RadioID alone: its first name stands in front of the ISSI.
+    expect(book.identity(2320972), (title: 'OE1ABC', sub: 'Anna · 2320972'));
+    expect(book.identity(2629001), (title: 'DL2XY', sub: '2629001'));
+    // The name the radio sent no longer replaces the callsign.
+    expect(book.identity(2320972, sentName: 'Guenter'), (title: 'OE1ABC', sub: 'Guenter · 2320972'));
+    expect(book.identity(2320972, sentName: 'oe1abc'), (title: 'OE1ABC', sub: '2320972'));
+    // An own contact wins over the sent name, the callsign stays on top.
     book.contacts.add(Contact(2320972, 'Anna Kahlenberg'));
-    expect(book.display(2320972, sentName: 'Mobile 1'), 'Anna Kahlenberg');
-    expect(book.display(5), 'ISSI 5');
+    expect(book.identity(2320972, sentName: 'Guenter'), (title: 'OE1ABC', sub: 'Anna Kahlenberg · 2320972'));
+    // No callsign: the name on top, the ISSI below; nothing known: one line.
+    expect(book.identity(7, sentName: 'Didi'), (title: 'Didi', sub: '7'));
+    book.contacts.add(Contact(8, 'Dispatch'));
+    expect(book.identity(8, sentName: 'Didi'), (title: 'Dispatch', sub: '8'));
+    expect(book.identity(5), (title: 'ISSI 5', sub: ''));
   });
 
   test('call log: group calls heard with group and duration, missed private calls', () async {
@@ -54,10 +63,11 @@ void main() {
     expect((back.kind, back.issi, back.gssi, back.duration.inMilliseconds), (e.kind, e.issi, e.gssi, e.duration.inMilliseconds));
   });
 
-  test('a garbled sent name falls back to RadioID', () {
+  test('a garbled sent name is left out', () {
     final b = ContactBook()..radioIdForTest = {2321109: (callsign: 'OE1GKS', firstName: 'G')};
-    expect(b.display(2321109, sentName: 'O\nE94i'), 'OE1GKS');
-    expect(b.display(2321109, sentName: 'OE1GKS-M'), 'OE1GKS-M');
+    expect(b.identity(2321109, sentName: 'O\nE94i'), (title: 'OE1GKS', sub: 'G · 2321109'));
+    expect(b.identity(2321109, sentName: 'OE1GKS-M'), (title: 'OE1GKS', sub: 'OE1GKS-M · 2321109'));
+    expect(b.identity(9, sentName: 'O\nE94i'), (title: 'ISSI 9', sub: ''));
   });
 
   test('RadioID search: callsign prefix, every ID of a callsign, exact match first, IDs by number', () {

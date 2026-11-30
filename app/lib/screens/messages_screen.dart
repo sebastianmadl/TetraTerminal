@@ -336,7 +336,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     if (sender != null)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 2),
-                        child: Text(m.nameOf(sender), style: TextStyle(color: senderColor(sender), fontSize: 13, fontWeight: FontWeight.w600)),
+                        child: Text.rich(TextSpan(children: [
+                          TextSpan(text: m.nameOf(sender), style: TextStyle(color: senderColor(sender), fontSize: 13, fontWeight: FontWeight.w600)),
+                          if (m.identityOf(sender).sub.isNotEmpty) TextSpan(text: '  ${m.identityOf(sender).sub}', style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11)),
+                        ])),
                       ),
                     if (msg.immediate) Tx('FLASH', style: TextStyle(color: msg.outgoing ? Colors.white : Tokens.emergency, fontSize: 11, fontWeight: FontWeight.w700)),
                     Text(msg.text, style: TextStyle(color: fg, fontSize: 16)),

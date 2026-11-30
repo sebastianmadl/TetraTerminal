@@ -537,7 +537,7 @@ class _LogRow extends StatelessWidget {
                 Icon(icon, size: 13, color: scheme.onSurfaceVariant),
                 const SizedBox(width: 5),
                 Flexible(
-                  child: Text('${e.emergency ? '${tr('Emergency')} · ' : ''}$what', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant)),
+                  child: Text('${e.emergency ? '${tr('Emergency')} · ' : ''}${e.kind != CallKind.groupTalked && m.identityOf(e.issi, sentName: e.sentName).sub.isNotEmpty ? '${m.identityOf(e.issi, sentName: e.sentName).sub} · ' : ''}$what', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant)),
                 ),
               ]),
             ]),

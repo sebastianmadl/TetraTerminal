@@ -107,14 +107,21 @@ class ContactBook extends ChangeNotifier {
     return [...exact, ...rest].take(limit).toList();
   }
 
-  /// The name to show for a talker: own contact, then the name the radio
-  /// sent (talking party identity), then RadioID, then the ISSI.
-  String display(int issi, {String? sentName}) {
+  /// How a subscriber is shown: the callsign from RadioID on top, below it
+  /// small the name and the ISSI ("Guenter · 2621234"). The name is the own
+  /// contact, else the one the radio sent, else the first name from RadioID.
+  /// Without a callsign the name stands on top and the ISSI below.
+  ({String title, String sub}) identity(int issi, {String? sentName}) {
+    final entry = _radioId[issi];
     final own = contactOf(issi)?.name;
-    if (own != null && own.isNotEmpty) return own;
-    // A name with control characters is a mis-decoded one: fall back to RadioID.
-    if (sentName != null && sentName.trim().isNotEmpty && !sentName.contains(RegExp(r'[\x00-\x1f\x7f]'))) return sentName;
-    return _radioId[issi]?.callsign ?? 'ISSI $issi';
+    // A name with control characters is a mis-decoded one.
+    final sent = sentName != null && sentName.trim().isNotEmpty && !sentName.contains(RegExp(r'[\x00-\x1f\x7f]')) ? sentName.trim() : null;
+    final name = own != null && own.isNotEmpty ? own : sent;
+    if (entry != null) {
+      final below = name ?? (entry.firstName.isNotEmpty ? entry.firstName : null);
+      return (title: entry.callsign, sub: below != null && below.toUpperCase() != entry.callsign.toUpperCase() ? '$below · $issi' : '$issi');
+    }
+    return name != null ? (title: name, sub: '$issi') : (title: 'ISSI $issi', sub: '');
   }
 
   // ───────── own contacts ─────────

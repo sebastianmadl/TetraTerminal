@@ -335,12 +335,21 @@ class LastTalkers extends StatelessWidget {
                       SizedBox(width: 46, child: Text('${e.time.hour.toString().padLeft(2, '0')}:${e.time.minute.toString().padLeft(2, '0')}', style: dim)),
                       Expanded(
                         flex: 5,
-                        child: Text(
-                          e.kind == CallKind.groupTalked ? tr('You') : m.nameOf(e.issi, sentName: e.sentName),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: e.emergency ? Tokens.emergency : scheme.onSurface),
-                        ),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(
+                            e.kind == CallKind.groupTalked ? tr('You') : m.nameOf(e.issi, sentName: e.sentName),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 14, height: 1.15, fontWeight: FontWeight.w600, color: e.emergency ? Tokens.emergency : scheme.onSurface),
+                          ),
+                          if (m.identityOf(e.issi, sentName: e.sentName).sub.isNotEmpty)
+                            Text(
+                              e.kind == CallKind.groupTalked ? '${e.issi}' : m.identityOf(e.issi, sentName: e.sentName).sub,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, height: 1.15, color: scheme.onSurfaceVariant, fontFeatures: tabular),
+                            ),
+                        ]),
                       ),
                       const SizedBox(width: 8),
                       Expanded(

@@ -43,8 +43,9 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 - Talkgroup list with scan. A scanned group is held after the call so PTT
   answers there.
 - Emergency call (SOS), call priorities and pre-emption.
-- Who is talking, with callsign names from your contacts, from the radio or
-  from the RadioID.net list, and the last talkers on the radio screen.
+- Who is talking: the callsign from the RadioID.net list, with the name
+  (from your contacts or sent by the radio) and the ISSI small below it,
+  and the last talkers on the radio screen.
 
 **Calls**
 - Private calls, full or half duplex, ringing or direct.

@@ -9,6 +9,14 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.6.6 (2026-11-30)
+
+- Callsign first: talkers, the call log and senders in group chats show the
+  callsign from the RadioID.net list on top, and small below it the name
+  and the ISSI ("Guenter · 2621234"). The name a radio or server sends no
+  longer replaces the callsign. Without a callsign the name stays on top
+  with the ISSI below.
+
 ## 1.6.5 (2026-11-30)
 
 - GPS fix for Android and PoC devices: the Hytera P60 never sent a position

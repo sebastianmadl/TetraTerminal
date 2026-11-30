@@ -126,7 +126,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   DateTime? _privateConnectedAt;
 
   /// Name to show for an ISSI (own contact, name sent by the radio, RadioID).
-  String nameOf(int issi, {String? sentName}) => contacts.display(issi, sentName: sentName);
+  String nameOf(int issi, {String? sentName}) => contacts.identity(issi, sentName: sentName).title;
+  ({String title, String sub}) identityOf(int issi, {String? sentName}) => contacts.identity(issi, sentName: sentName);
   late final location = LocationService(
     (loc, reason) => _client?.sendLocation(to: settings.lipDestination, location: loc, reason: reason),
     onChange: notifyListeners,
