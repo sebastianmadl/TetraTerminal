@@ -217,10 +217,6 @@ class Settings {
   /// Microphone level: automatic, or manual with [micGainDb] alone.
   bool micAuto = true;
 
-  /// Highest peak of the transmit audio, in dB below full scale. Louder
-  /// speech is turned down smoothly (look-ahead limiter), never clipped.
-  double micMaxDb = -9;
-
   /// Diagnostics: save each transmission's microphone audio as WAV files.
   bool txCapture = false;
 
@@ -401,7 +397,6 @@ class Settings {
       ..allowPreemption = j['allowPreemption'] ?? true
       ..micGainDb = (j['micGainDb'] as num?)?.toDouble() ?? 0
       ..micAuto = j['micAuto'] ?? true
-      ..micMaxDb = (j['micMaxDb'] as num?)?.toDouble() ?? -9
       ..txCapture = j['txCapture'] ?? false
       ..noiseSuppression = j['noiseSuppression'] ?? false
       ..rxLevel = j['rxLevel'] ?? true
@@ -488,7 +483,6 @@ class Settings {
         'allowPreemption': allowPreemption,
         'micGainDb': micGainDb,
         'micAuto': micAuto,
-        'micMaxDb': micMaxDb,
         'txCapture': txCapture,
         'noiseSuppression': noiseSuppression,
         'rxLevel': rxLevel,

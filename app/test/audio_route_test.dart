@@ -1,12 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:record/record.dart' show AndroidAudioSource;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tetra_terminal/model/settings.dart';
 import 'package:tetra_terminal/services/audio_io.dart';
-import 'package:tetra_terminal/services/tx_level.dart';
 
 class _Secrets implements SecretStore {
   final v = <String, String>{};
@@ -20,35 +17,6 @@ class _Secrets implements SecretStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('microphone maximum level: the ceiling follows the setting and stays in its range', () {
-    expect(txPeakLimit(-9), closeTo(11626, 1));
-    expect(txPeakLimit(-20), closeTo(3277, 1));
-    expect(txPeakLimit(0), txPeakLimit(-3), reason: 'never up to full scale');
-    expect(txPeakLimit(-60), txPeakLimit(-24));
-  });
-
-  test('overdriven speech stays under the maximum level and keeps its shape (no flat tops)', () {
-    final lim = PeakLimiter(limit: txPeakLimit(-15));
-    final out = <double>[for (var i = 0; i < 1600; i++) lim.process(30000 * math.sin(2 * math.pi * 500 * i / 8000))];
-    final tail = out.sublist(800);
-    final peak = tail.map((v) => v.abs()).reduce(math.max);
-    expect(peak, lessThanOrEqualTo(txPeakLimit(-15) + 1));
-    expect(peak, greaterThan(txPeakLimit(-15) * 0.8));
-    // A clipped sine sits on the ceiling for many samples; a turned-down one only touches it.
-    final atTop = tail.where((v) => v.abs() > peak * 0.999).length;
-    expect(atTop, lessThan(tail.length ~/ 4), reason: 'hard clipping would hold about 7 of 8 samples there');
-  });
-
-  test('microphone maximum level is -9 dB by default and survives a save', () async {
-    SharedPreferences.setMockInitialValues({});
-    Settings.secrets = _Secrets();
-    final s = Settings();
-    expect(s.micMaxDb, -9);
-    s.micMaxDb = -15;
-    await s.save();
-    expect((await Settings.load()).micMaxDb, -15);
-  });
-
   test('PoC radio audio mode: half duplex for PTT, duplex in a call, off with the microphone closed', () {
     expect(pocAudioState(mic: true), 'half');
     expect(pocAudioState(mic: true, duplex: true), 'duplex');

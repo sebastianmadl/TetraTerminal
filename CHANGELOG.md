@@ -22,10 +22,6 @@ tests but still wait for a test on real hardware.
   too loud and crackling. The built-in microphone is unchanged. Settings >
   Keys and accessories shows the microphone inputs Android lists.
   *(switching seen working on a P60)*
-- Microphone: new slider "Maximum level" (Settings > Audio, -24 to -3 dB,
-  default -9 dB as before). It is the ceiling of the transmit audio: louder
-  speech is turned down smoothly by the look-ahead limiter and never
-  clipped.
 
 ## 1.6.6 (2026-11-30)
 

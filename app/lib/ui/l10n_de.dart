@@ -415,8 +415,8 @@ const german = <String, String>{
       'Im Hintergrund laufen',
   'Microphone':
       'Mikrofon',
-  'Automatic brings your speech to the right level by itself, the trim shifts it a little. Manual uses the gain you set and nothing else. Maximum level is the ceiling: louder speech is turned down smoothly, never clipped. Check your level before you go on air, on a parrot group or with a second radio on the same talkgroup, so that you do not overdrive.':
-      'Automatisch bringt deine Sprache von selbst auf den richtigen Pegel, die Feinanpassung verschiebt ihn ein wenig. Manuell nimmt nur die eingestellte Verstärkung. Der Maximalpegel ist die Obergrenze: lautere Sprache wird sanft zurückgeregelt und nie abgeschnitten. Prüf deinen Pegel, bevor du auf Sendung gehst, auf einer Papagei-Gruppe oder mit einem zweiten Gerät auf derselben Sprechgruppe, damit du nicht übersteuerst.',
+  'Automatic brings your speech to the right level by itself, the trim shifts it a little. Manual uses the gain you set and nothing else. Check your level before you go on air, on a parrot group or with a second radio on the same talkgroup, so that you do not overdrive.':
+      'Automatisch bringt deine Sprache von selbst auf den richtigen Pegel, die Feinanpassung verschiebt ihn ein wenig. Manuell nimmt nur die eingestellte Verstärkung. Prüf deinen Pegel, bevor du auf Sendung gehst, auf einer Papagei-Gruppe oder mit einem zweiten Gerät auf derselben Sprechgruppe, damit du nicht übersteuerst.',
   'Microphone level':
       'Mikrofonpegel',
   'Automatic':
