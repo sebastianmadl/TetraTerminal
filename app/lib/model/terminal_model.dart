@@ -352,6 +352,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     await audio.init();
     audio.micGainDb = settings.micGainDb;
     audio.txAutoLevel = settings.micAuto;
+    audio.micMaxDb = settings.micMaxDb;
     await _startPttInput();
     await _startPocPtt();
     if (settings.isConfigured) await connect();
@@ -1203,6 +1204,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     settings = s;
     audio.micGainDb = s.micGainDb;
     audio.txAutoLevel = s.micAuto;
+    audio.micMaxDb = s.micMaxDb;
     audio.captureTx = s.txCapture;
     audio.noiseSuppression = s.noiseSuppression;
     audio.rxLevel = s.rxLevel;

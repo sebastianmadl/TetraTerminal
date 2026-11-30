@@ -50,6 +50,10 @@ class AudioIO {
   /// gain is a trim on top) or manual (the gain alone sets the level).
   set txAutoLevel(bool on) => _decim.auto = on;
 
+  /// Highest peak of the transmit audio in dB below full scale. Anything
+  /// louder is turned down smoothly by the limiter instead of clipping.
+  set micMaxDb(double db) => _decim.maxDb = db;
+
   /// Background noise suppression on the transmit path (from the next
   /// transmission on). See [NoiseSuppressor].
   bool get noiseSuppression => _decim.suppress;
@@ -567,6 +571,11 @@ bool? iosSpeakerOf(List<AVAudioSessionPort?> outputs) {
 /// closed again.
 String pocAudioState({required bool mic, bool duplex = false}) => !mic ? 'off' : (duplex ? 'duplex' : 'half');
 
+/// The transmit limiter's ceiling as a sample value for [db] below full
+/// scale, kept between -24 and -3 dB: the ACELP encoder turns peaks near
+/// full scale into harsh beeps.
+double txPeakLimit(double db) => 32767 * math.pow(10, db.clamp(-24, -3) / 20).toDouble();
+
 /// A Hytera PoC radio with a speaker microphone plugged in records PTT audio
 /// through the phone-call path, as the radio's own PoC app does: the firmware
 /// sets level and filters for the accessory there. On the plain microphone
@@ -688,7 +697,8 @@ class _Decimator2 {
   bool auto = true;
 
   void setTrimDb(double db) => gain = (level == null ? _baseGain : 1.0) * math.pow(10, db / 20).toDouble();
-  final _lim = PeakLimiter();
+  final _lim = PeakLimiter(limit: txPeakLimit(-9));
+  set maxDb(double db) => _lim.limit = txPeakLimit(db);
   static final List<double> _h = _design();
 
   static List<double> _design() {

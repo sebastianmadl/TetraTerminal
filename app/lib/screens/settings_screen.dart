@@ -378,7 +378,7 @@ class AudioSettings extends StatelessWidget {
           Section(
             header: 'Microphone',
             footer:
-                'Automatic brings your speech to the right level by itself, the trim shifts it a little. Manual uses the gain you set and nothing else. Check your level before you go on air, on a parrot group or with a second radio on the same talkgroup, so that you do not overdrive.',
+                'Automatic brings your speech to the right level by itself, the trim shifts it a little. Manual uses the gain you set and nothing else. Maximum level is the ceiling: louder speech is turned down smoothly, never clipped. Check your level before you go on air, on a parrot group or with a second radio on the same talkgroup, so that you do not overdrive.',
             children: [
               LabeledSegments<bool>(
                 label: 'Microphone level',
@@ -404,6 +404,18 @@ class AudioSettings extends StatelessWidget {
                 onChanged: (v) {
                   set(() => s.micGainDb = v);
                   m.audio.micGainDb = v; // live: takes effect on the next transmission
+                },
+              ),
+              SliderRow(
+                title: 'Maximum level',
+                valueLabel: '${s.micMaxDb.round()} dB',
+                value: s.micMaxDb.clamp(-24, -3).toDouble(),
+                min: -24,
+                max: -3,
+                divisions: 21,
+                onChanged: (v) {
+                  set(() => s.micMaxDb = v);
+                  m.audio.micMaxDb = v;
                 },
               ),
               SwitchRow(
