@@ -24,19 +24,9 @@ void main() {
     expect(pocAudioState(mic: false, duplex: true), 'off');
   });
 
-  test('PoC radio: the call path only with a speaker microphone plugged in, never on other devices', () {
-    const builtIn = [AndroidAudioDeviceType.builtInMic, AndroidAudioDeviceType.telephony];
-    expect(pocCallPath(pocDevice: true, inputs: builtIn), isFalse, reason: 'the built-in microphone stays on the plain path');
-    expect(pocCallPath(pocDevice: true, inputs: [...builtIn, AndroidAudioDeviceType.wiredHeadset]), isTrue);
-    expect(pocCallPath(pocDevice: true, inputs: [...builtIn, AndroidAudioDeviceType.usbHeadset]), isTrue);
-    expect(pocCallPath(pocDevice: true, inputs: const []), isFalse);
-    expect(pocCallPath(pocDevice: false, inputs: [...builtIn, AndroidAudioDeviceType.wiredHeadset]), isFalse, reason: 'a normal phone with a headset');
-  });
-
-  test('Android microphone source: plain for PTT, the call path in duplex or for a speaker microphone', () {
+  test('Android microphone source: plain for PTT, the call path only in duplex', () {
     expect(androidMicSource(duplex: false), AndroidAudioSource.mic);
     expect(androidMicSource(duplex: true), AndroidAudioSource.voiceCommunication);
-    expect(androidMicSource(duplex: false, callPath: true), AndroidAudioSource.voiceCommunication);
   });
 
   test('loudspeaker mode moves off the receiver if iOS fell back to it', () {
