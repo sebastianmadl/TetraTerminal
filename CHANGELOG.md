@@ -11,15 +11,14 @@ tests but still wait for a test on real hardware.
 
 ## 1.6.5 (2026-11-30)
 
-- Location reports on PoC radios: the Hytera P60 never sent a position
-  although its GPS had a fix. The app asked Google's fused location
-  provider, which stays silent there. PoC radios now read the device's own
-  GPS, and every Android device switches to it by itself when no fix came
-  within 30 seconds. *(seen working on a P60)*
-- Settings > Location shows a status: time (with seconds) of the last fix (or why there is
-  none: waiting, location off, no permission, offline, no ISSI) and of the
-  last report sent. "Send position now" answers with a note instead of doing
-  nothing when there is no fix.
+- GPS fix for Android and PoC devices: the Hytera P60 never sent a position
+  although its GPS had a fix, because Google's fused location provider stays
+  silent there. PoC radios now read the device's own GPS, and every Android
+  device switches to it by itself when no fix came within 30 seconds.
+  *(seen working on a P60)*
+- iPhone and Android: Settings > Location shows when the last position
+  report was sent and when the last fix came, with seconds (or why there is
+  no fix). "Send position now" answers with a note.
 
 ## 1.6.4 (2026-11-29)
 
