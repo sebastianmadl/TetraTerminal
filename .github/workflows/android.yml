@@ -9,6 +9,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   android:
     runs-on: ${{ github.repository_owner == 'ysamouhos' && 'runner1' || 'ubuntu-latest' }}
@@ -95,14 +99,27 @@ jobs:
           } > key.properties
           echo "::notice::APKs are signed with the release key."
 
+      # Android refuses an APK with a lower build number than the installed
+      # app. Releases use the Release run number, so test builds take the
+      # number of the newest Release run and install over that release.
+      - name: Build number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=$(gh api "repos/${{ github.repository }}/actions/workflows/release.yml/runs?per_page=1" --jq '.workflow_runs[0].run_number' 2>/dev/null || true)
+          case "$N" in ''|*[!0-9]*) N=$(grep -m1 '^version:' app/pubspec.yaml | sed -E 's/.*\+//') ;; esac
+          echo "BUILD_NUMBER=$N" >> "$GITHUB_ENV"
+          echo "::notice::Build number $N"
+
       - name: Build APKs
         working-directory: app
         run: |
           # Phone build: without the Accessibility key service, which makes
           # Google Play Protect block the install on normal phones.
+          B="--build-number $BUILD_NUMBER"
           python3 tool/android_variant.py phone
-          flutter build apk --release
-          flutter build apk --release --split-per-abi
+          flutter build apk --release $B
+          flutter build apk --release $B --split-per-abi
           # Named after the app and its version, ready to install.
           V=$(grep -m1 '^version:' pubspec.yaml | sed -E 's/version: *([^+]*).*/\1/')
           echo "APP_VERSION=$V" >> "$GITHUB_ENV"
@@ -113,7 +130,7 @@ jobs:
           # PoC radio build (Hytera P60 ...): with the key service, so the PTT
           # key and the knob work with the screen locked.
           python3 tool/android_variant.py poc
-          flutter build apk --release --target-platform android-arm,android-arm64
+          flutter build apk --release $B --target-platform android-arm,android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk             ../out/TetraTerminal-$V-poc.apk
           # The service must be in the PoC build only.
           AAPT=$(ls "$ANDROID_SDK_ROOT"/build-tools/*/aapt2 | sort -V | tail -1)
