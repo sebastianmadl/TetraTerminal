@@ -477,6 +477,8 @@ const german = <String, String>{
       'Alle (s)',
   'Also send on PTT':
       'Auch bei PTT senden',
+  'Also send with a message':
+      'Auch bei Nachricht senden',
   'Send position now':
       'Position jetzt senden',
   'Callsigns for ISSIs from RadioID.net (DMR IDs, as used on ham TETRA networks). Your own contacts always come first.':

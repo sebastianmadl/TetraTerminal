@@ -523,6 +523,7 @@ class LocationSettings extends StatelessWidget {
               FieldRow(label: 'Send to ISSI', initial: s.lipDestination == 0 ? '' : '${s.lipDestination}', number: true, onChanged: (v) => s.lipDestination = int.tryParse(v) ?? 0),
               FieldRow(label: 'Every (s)', initial: '${s.lipIntervalSeconds}', number: true, onChanged: (v) => s.lipIntervalSeconds = (int.tryParse(v) ?? 60).clamp(10, 3600)),
               SwitchRow(title: 'Also send on PTT', value: s.lipOnPtt, onChanged: (v) => set(() => s.lipOnPtt = v)),
+              SwitchRow(title: 'Also send with a message', value: s.lipOnMessage, onChanged: (v) => set(() => s.lipOnMessage = v)),
             ],
           ]),
           if (s.lipEnabled)

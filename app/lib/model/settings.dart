@@ -276,6 +276,10 @@ class Settings {
   int lipIntervalSeconds = 60;
   bool lipOnPtt = true;
 
+  /// Send a position report right before every text message, so a service
+  /// that answers by position (weather, nearest repeater) knows where we are.
+  bool lipOnMessage = true;
+
   // Bluetooth PTT headset (Savox BTH-101)
   bool headsetEnabled = false;
   /// MAC like 00:15:BE:0F:12:26; empty = first paired "Savox…" device.
@@ -418,6 +422,7 @@ class Settings {
       ..lipDestination = j['lipDestination'] ?? 0
       ..lipIntervalSeconds = j['lipIntervalSeconds'] ?? 60
       ..lipOnPtt = j['lipOnPtt'] ?? true
+      ..lipOnMessage = j['lipOnMessage'] ?? true
       ..headsetEnabled = j['headsetEnabled'] ?? false
       ..headsetAddress = j['headsetAddress'] ?? ''
       ..pocPttEnabled = j['pocPttEnabled'] ?? false
@@ -503,6 +508,7 @@ class Settings {
         'lipDestination': lipDestination,
         'lipIntervalSeconds': lipIntervalSeconds,
         'lipOnPtt': lipOnPtt,
+        'lipOnMessage': lipOnMessage,
         'headsetEnabled': headsetEnabled,
         'headsetAddress': headsetAddress,
         'pocPttEnabled': pocPttEnabled,

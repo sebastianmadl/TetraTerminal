@@ -16,6 +16,10 @@ tests but still wait for a test on real hardware.
   and the ISSI ("Guenter · 2621234"). The name a radio or server sends no
   longer replaces the callsign. Without a callsign the name stays on top
   with the ISSI below.
+- A text message takes the position with it: with location reports on, a
+  LIP report goes out right before every SDS, so services that answer by
+  position (for example "wx" on a weather service number) know where you
+  are. Switch: Settings > Location > "Also send with a message" (on).
 
 ## 1.6.5 (2026-11-30)
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tetra_terminal/model/settings.dart';
@@ -57,6 +58,26 @@ void main() {
     m.sendText(91, 'austria');
     m.sendText(2320972, 'privat');
     expect(m.messages.map((x) => (x.peer, x.group)).toList(), [(4711, true), (91, true), (2320972, false)]);
+  });
+
+  test('a text message takes a position report with it, when reports are on and wanted', () {
+    Position fix() => Position(
+        latitude: 47.85, longitude: 16.97, timestamp: DateTime(2026), accuracy: 5, altitude: 0, altitudeAccuracy: 0, heading: 0, headingAccuracy: 0, speed: 0, speedAccuracy: 0);
+    bool sentWith(void Function(Settings s) set) {
+      final m = _model();
+      m.settings
+        ..lipEnabled = true
+        ..lipDestination = 200999;
+      set(m.settings);
+      m.location.last = fix();
+      m.sendText(262993, 'wx');
+      return m.location.lastSentAt != null;
+    }
+
+    expect(sentWith((s) {}), isTrue);
+    expect(sentWith((s) => s.lipOnMessage = false), isFalse);
+    expect(sentWith((s) => s.lipEnabled = false), isFalse);
+    expect(sentWith((s) => s.lipDestination = 0), isFalse);
   });
 
   testWidgets('new message: the ISSI / GSSI choice decides what a typed number is', (t) async {

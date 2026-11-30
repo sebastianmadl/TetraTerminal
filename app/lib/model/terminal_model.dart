@@ -1089,6 +1089,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     final isGroup = group ?? isGroupPeer(to);
     messages.add(ChatMessage(peer: to, outgoing: true, text: text, status: MsgStatus.sending, localId: id, immediate: immediate, group: isGroup));
     _messagesChanged();
+    // The position goes out first, so the network knows it when the text arrives.
+    if (settings.lipEnabled && settings.lipOnMessage && settings.lipDestination > 0) location.sendNow(LipReason.user);
     // No SDS-TL report for group-addressed messages: every member would answer.
     _client?.sendText(localId: id, to: to, text: text, immediate: immediate, requestReport: !isGroup);
     notifyListeners();
