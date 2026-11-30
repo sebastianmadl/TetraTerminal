@@ -9,7 +9,7 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
-## 1.6.5 (unreleased)
+## 1.6.5 (2026-11-30)
 
 - Location reports on PoC radios: the Hytera P60 never sent a position
   although its GPS had a fix. The app asked Google's fused location
