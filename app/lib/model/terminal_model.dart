@@ -340,12 +340,16 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(settings.save());
     };
     audio.captureTx = settings.txCapture;
+    audio.micCallPath = settings.micCallPath;
     audio.noiseSuppression = settings.noiseSuppression;
     audio.rxLevel = settings.rxLevel;
     audio.rxGainDb = settings.rxGainDb;
     audio.rxTargetDb = settings.rxTargetDb;
     audio.rxMaxDb = settings.rxMaxDb;
     audio.onTxCapture = TxCaptureStore.save;
+    // Hytera PoC radios: their audio driver takes a plugged speaker
+    // microphone only in PoC mode (no-op on every other device).
+    if (PocPtt.supported) audio.pocAudio = PocPtt.audio;
     await audio.init();
     audio.micGainDb = settings.micGainDb;
     audio.txAutoLevel = settings.micAuto;
@@ -1201,6 +1205,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     audio.micGainDb = s.micGainDb;
     audio.txAutoLevel = s.micAuto;
     audio.captureTx = s.txCapture;
+    audio.micCallPath = s.micCallPath;
     audio.noiseSuppression = s.noiseSuppression;
     audio.rxLevel = s.rxLevel;
     audio.rxGainDb = s.rxGainDb;

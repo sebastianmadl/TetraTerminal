@@ -9,6 +9,18 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.6.7 (unreleased)
+
+- Hytera P60 and related PoC radios: a plugged speaker microphone is used
+  for transmitting. The radio's audio driver only switches to it when an
+  app announces a PoC call (the `poc_status` driver parameter, as the
+  radio's own PoC app sets it); the app now does that while the microphone
+  is open, for PTT and for full-duplex calls. Before, the built-in
+  microphone stayed in use. Settings > Keys and accessories shows the
+  microphone inputs Android lists, for checking, and has a switch
+  "Microphone as in a phone call" (off) that records PTT audio through the
+  phone-call microphone path, as that app does too. *(not yet verified on a device)*
+
 ## 1.6.6 (2026-11-30)
 
 - Callsign first: talkers, the call log and senders in group chats show the

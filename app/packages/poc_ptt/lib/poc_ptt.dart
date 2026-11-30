@@ -118,6 +118,33 @@ class PocPtt {
     }
   }
 
+  /// Audio mode of a Hytera PoC radio: 'half' while the microphone runs for
+  /// PTT, 'duplex' in a full-duplex call, 'off' afterwards. The radio's audio
+  /// driver needs it to take the microphone of a plugged speaker microphone
+  /// instead of the built-in one. Returns false on every other device.
+  static Future<bool> audio(String state) async {
+    if (!supported) return false;
+    try {
+      return await _m.invokeMethod<bool>('pocAudio', {'state': state}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Device model and the audio inputs Android lists right now (diagnostics).
+  static Future<String?> micInfo() async {
+    if (!supported) return null;
+    try {
+      return await _m.invokeMethod<String>('micInfo');
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Speaks [text] with the device's text-to-speech engine, in the device language.
   static Future<void> speak(String text) async {
     if (!supported) return;

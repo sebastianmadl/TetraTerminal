@@ -321,6 +321,11 @@ class Settings {
   /// Speak the talkgroup name when the knob changes it (device language).
   bool announceGroup = true;
 
+  /// Android: record PTT audio through the phone-call microphone path
+  /// (`VOICE_COMMUNICATION`) instead of the plain microphone. Some radios
+  /// take an external speaker microphone only on that path.
+  bool micCallPath = false;
+
   bool get isConfigured => active.isConfigured;
 
   List<int> get affiliatedGroups => talkgroups.where((t) => (scanMode && t.scan) || t.gssi == selectedGssi).map((t) => t.gssi).toList();
@@ -439,7 +444,8 @@ class Settings {
       ..showPttButton = j['showPttButton'] ?? true
       ..showSosButton = j['showSosButton'] ?? true
       ..showSpeakerButton = j['showSpeakerButton'] ?? true
-      ..announceGroup = j['announceGroup'] ?? true;
+      ..announceGroup = j['announceGroup'] ?? true
+      ..micCallPath = j['micCallPath'] ?? false;
     final list = j['profiles'] as List?;
     // Up to 1.3 there was one login stored flat; it becomes the first profile.
     s.profiles = list == null || list.isEmpty
@@ -522,6 +528,7 @@ class Settings {
         'showSosButton': showSosButton,
         'showSpeakerButton': showSpeakerButton,
         'announceGroup': announceGroup,
+        'micCallPath': micCallPath,
       }),
     );
   }
