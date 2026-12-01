@@ -679,6 +679,14 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                     onTap: () => setState(() {}),
                   ),
                 ),
+                FutureBuilder<String?>(
+                  future: PocPtt.micInfo(),
+                  builder: (context, snap) => Tile(
+                    title: 'Microphone inputs',
+                    subtitle: snap.data ?? '…',
+                    onTap: () => setState(() {}),
+                  ),
+                ),
               ],
             ],
           ),

@@ -1,5 +1,6 @@
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:record/record.dart' show AndroidAudioSource;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tetra_terminal/model/settings.dart';
 import 'package:tetra_terminal/services/audio_io.dart';
@@ -16,6 +17,18 @@ class _Secrets implements SecretStore {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('PoC radio audio mode: half duplex for PTT, duplex in a call, off with the microphone closed', () {
+    expect(pocAudioState(mic: true), 'half');
+    expect(pocAudioState(mic: true, duplex: true), 'duplex');
+    expect(pocAudioState(mic: false), 'off');
+    expect(pocAudioState(mic: false, duplex: true), 'off');
+  });
+
+  test('Android microphone source: plain for PTT, the call path only in duplex', () {
+    expect(androidMicSource(duplex: false), AndroidAudioSource.mic);
+    expect(androidMicSource(duplex: true), AndroidAudioSource.voiceCommunication);
+  });
+
   test('loudspeaker mode moves off the receiver if iOS fell back to it', () {
     expect(iosOverride(speaker: true, outputs: [AVAudioSessionPort.builtInReceiver]), AVAudioSessionPortOverride.speaker);
   });

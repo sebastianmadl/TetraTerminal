@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -86,6 +88,8 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             "lastSeen" -> result.success(PocPttHub.lastSeen)
             "speak" -> { speak(call.argument<String>("text") ?: ""); result.success(null) }
             "led" -> result.success(setLed(call.argument<String>("state") ?: "off"))
+            "pocAudio" -> result.success(setPocAudio(call.argument<String>("state") ?: "off"))
+            "micInfo" -> result.success(micInfo())
             "openKeyServiceSettings" -> {
                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 result.success(null)
@@ -150,6 +154,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         PocPttHub.learning = false
         PocPttHub.releaseIfPressed("stop")
         setLed("off")
+        setPocAudio("off")
         wake = false
         applyWake()
         unregister()
@@ -226,6 +231,56 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         }
     }
 
+    // ── Microphone of a plugged accessory (Hytera PoC radios) ────────────────
+
+    private var pocAudio = "off"
+
+    /**
+     * Tells the radio's audio driver that a PoC call runs: "half" (PTT),
+     * "duplex" or "off". Hytera PoC firmware picks the microphone by this
+     * vendor parameter: without it the built-in microphone stays in use while
+     * a speaker microphone is plugged in. Returns false on any other device,
+     * where nothing is set.
+     */
+    private fun setPocAudio(state: String): Boolean {
+        if (!hasPocStatus(Build.MODEL)) return false
+        val want = when (state) { "half" -> "halfduplex"; "duplex" -> "duplex"; else -> "off" }
+        if (want == pocAudio) return true
+        return try {
+            (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).setParameters("poc_status=$want")
+            pocAudio = want
+            true
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    /** Model and the audio inputs Android lists right now, for remote diagnosis. */
+    private fun micInfo(): String {
+        val inputs = try {
+            (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+                .getDevices(AudioManager.GET_DEVICES_INPUTS).map { inputName(it.type) }.distinct().joinToString(", ")
+        } catch (e: Throwable) {
+            "?"
+        }
+        val poc = if (hasPocStatus(Build.MODEL)) "PoC audio mode: $pocAudio" else "no PoC audio mode"
+        return "${Build.MODEL}: ${inputs.ifEmpty { "no inputs" }} ($poc)"
+    }
+
+    private fun inputName(type: Int): String = when (type) {
+        AudioDeviceInfo.TYPE_BUILTIN_MIC -> "built-in"
+        AudioDeviceInfo.TYPE_WIRED_HEADSET -> "wired headset"
+        AudioDeviceInfo.TYPE_USB_HEADSET -> "USB headset"
+        AudioDeviceInfo.TYPE_USB_DEVICE -> "USB device"
+        AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB accessory"
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
+        AudioDeviceInfo.TYPE_TELEPHONY -> "telephony"
+        AudioDeviceInfo.TYPE_FM_TUNER -> "FM tuner"
+        AudioDeviceInfo.TYPE_LINE_ANALOG -> "line in"
+        AudioDeviceInfo.TYPE_REMOTE_SUBMIX -> "submix"
+        else -> "type $type"
+    }
+
     /** False in the phone build, which ships without the Accessibility service. */
     private fun keyServiceAvailable(): Boolean = try {
         context.packageManager.getServiceInfo(ComponentName(context, PocPttKeyService::class.java), 0)
@@ -299,6 +354,15 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         /** Radios that send one broadcast per knob click. */
         val KNOB_NEXT_BROADCASTS = setOf("com.android.knob.add")
         val KNOB_PREV_BROADCASTS = setOf("com.android.knob.sub")
+        /**
+         * Hytera PoC radios whose audio driver knows the "poc_status"
+         * parameter (HYT-P60, HYT-P50 family, PNC460, PNC560).
+         */
+        fun hasPocStatus(model: String?): Boolean {
+            val m = model?.uppercase(Locale.ROOT) ?: return false
+            return m.startsWith("HYT-P") || m.startsWith("PNC460") || m.startsWith("PNC560")
+        }
+
         // LED modes of the vendor settings manager.
         private const val LED_POC_SEND = 19
         private const val LED_POC_RECEIVE = 20

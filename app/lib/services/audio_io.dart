@@ -92,6 +92,22 @@ class AudioIO {
   bool get testTonePlaying => _tone != null;
   Timer? _tone;
 
+  /// Android PoC radios (Hytera): tells the radio's audio driver that a PoC
+  /// call runs, with [pocAudioState]. Without it a P60 keeps recording from
+  /// the built-in microphone while a speaker microphone is plugged in. Set by
+  /// the model; null or a `false` answer means the device has no such mode.
+  Future<bool> Function(String state)? pocAudio;
+
+  /// Whether the device took the mode, i.e. is such a radio.
+  Future<bool> _pocAudio({required bool mic, bool duplex = false}) async {
+    try {
+      return await pocAudio?.call(pocAudioState(mic: mic, duplex: duplex)) ?? false;
+    } catch (_) {
+      // Best effort: capture goes on with whatever microphone Android picks.
+      return false;
+    }
+  }
+
   /// Android capture; iOS uses [TetraMic], which survives hardware changes.
   /// Created on first use, so iOS never instantiates it.
   AudioRecorder? _rec;
@@ -336,7 +352,21 @@ class AudioIO {
         rethrow;
       }
     } else {
-      final stream = await _recorder.startStream(RecordConfig(
+      // Before the recorder opens: the driver picks the microphone then.
+      await _pocAudio(mic: true, duplex: voiceProcessing);
+      final Stream<Uint8List> stream;
+      try {
+        stream = await _startRecorder(voiceProcessing);
+      } catch (_) {
+        await _pocAudio(mic: false);
+        rethrow;
+      }
+      _micSub = stream.listen(onBytes);
+    }
+    await _applyRoute();
+  }
+
+  Future<Stream<Uint8List>> _startRecorder(bool voiceProcessing) => _recorder.startStream(RecordConfig(
         encoder: AudioEncoder.pcm16bits,
         sampleRate: _micRate,
         numChannels: 1,
@@ -348,14 +378,12 @@ class AudioIO {
           // echo canceller (call mode and voice-call playback are already set,
           // see AndroidRoute). Otherwise the plain mic: on Samsung (and others)
           // voiceCommunication yields near-silent input unless the whole
-          // system is in call mode.
-          audioSource: voiceProcessing ? AndroidAudioSource.voiceCommunication : AndroidAudioSource.mic,
+          // system is in call mode. A Hytera P60 in PoC mode also takes its
+          // plugged speaker microphone only on the plain source; on the
+          // voice-call source it stays on the built-in one (seen on a P60).
+          audioSource: androidMicSource(duplex: voiceProcessing),
         ),
       ));
-      _micSub = stream.listen(onBytes);
-    }
-    await _applyRoute();
-  }
 
   Future<void> stopMic() async {
     _enginePlays = false;
@@ -365,8 +393,9 @@ class AudioIO {
     _carry.clear();
     if (_isApple) {
       if (wasRunning) await TetraMic.stop();
-    } else if (await _recorder.isRecording()) {
-      await _recorder.stop();
+    } else {
+      if (await _recorder.isRecording()) await _recorder.stop();
+      if (wasRunning) await _pocAudio(mic: false);
     }
     await _setDuplex(false);
     await _applyRoute();
@@ -522,6 +551,17 @@ bool? iosSpeakerOf(List<AVAudioSessionPort?> outputs) {
   if (outputs.contains(AVAudioSessionPort.builtInReceiver)) return false;
   return null;
 }
+
+/// The audio mode a Hytera PoC radio is put in (its `poc_status` driver
+/// parameter, as the radio's own PoC app sets it): 'half' while the microphone
+/// runs for PTT, 'duplex' in a full-duplex call, 'off' when the microphone is
+/// closed again.
+String pocAudioState({required bool mic, bool duplex = false}) => !mic ? 'off' : (duplex ? 'duplex' : 'half');
+
+/// The Android recording source: the phone-call path in a full-duplex call
+/// (it carries the echo canceller), else the plain microphone.
+AndroidAudioSource androidMicSource({required bool duplex}) =>
+    duplex ? AndroidAudioSource.voiceCommunication : AndroidAudioSource.mic;
 
 /// Android output routes. The earpiece needs communication mode *and*
 /// voice-call playback: Android plays media audio (`USAGE_MEDIA`) on the

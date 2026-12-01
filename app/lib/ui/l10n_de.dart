@@ -539,6 +539,8 @@ const german = <String, String>{
       'Zuletzt erkannte Taste',
   'Nothing yet. Press a key or turn the knob, then tap here':
       'Noch nichts. Taste drücken oder Knopf drehen, dann hier tippen',
+  'Microphone inputs':
+      'Mikrofon-Eingänge',
   'Bluetooth PTT headset':
       'Bluetooth-PTT-Headset',
   'Use Savox BTH-101 PTT':

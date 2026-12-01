@@ -85,7 +85,8 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 
 On a PoC radio the app uses the hardware PTT key, the channel knob (it
 announces the chosen group) and the status LED, and the layout fits the small
-display. The Hytera P60 works without teaching keys.
+display. The Hytera P60 works without teaching keys, and a speaker
+microphone plugged into it is used for transmitting.
 
 The pictures are rendered from the app's code with sample data
 (`flutter test test_screenshots --update-goldens`).
@@ -111,7 +112,7 @@ The pictures are rendered from the app's code with sample data
 | Radio screen with scan hold, level meter, last talkers | ✅ in app |
 | Voice codec fix (bit-exact ACELP encoder) and audio chain around the codec, see [below](#voice-codec-and-audio-chain) | ✅ in app |
 | iOS: Live Activity, Dynamic Island, widget, background audio, own microphone capture | ✅ in app |
-| PoC radios (Hytera P60): hardware PTT key, channel knob, status LED | ✅ in app |
+| PoC radios (Hytera P60): hardware PTT key, channel knob, status LED, speaker microphone | ✅ in app |
 | Incoming private calls ring like a phone call (iOS CallKit, Android call notification), ring tone choice | ✅ checked on a device |
 | Messages: new-message search, tone and notification, unread counters, kept across restarts | ✅ checked on a device |
 | Group SDS: ISSI / GSSI choice when writing, sender per message in group chats, message button in the group menu and the group list | ✅ in app |
