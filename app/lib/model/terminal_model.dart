@@ -24,6 +24,25 @@ import 'settings.dart';
 
 enum LinkState { offline, connecting, online }
 
+/// Why the network or the core refused PTT. The core words a busy group as
+/// "<ISSI> is talking" (tetra_core/src/calls.rs); that ISSI is [talker].
+class PttDenial {
+  PttDenial(this.reason, {DateTime? at})
+      : at = at ?? DateTime.now(),
+        talker = int.tryParse(RegExp(r'^(\d+) is talking$').firstMatch(reason)?.group(1) ?? '');
+  final String reason;
+  final DateTime at;
+  final int? talker;
+
+  /// The reason in the UI language (the core sends English text).
+  String get text => switch (reason) {
+        'other party is talking' => tr('Other party is talking'),
+        'no talkgroup selected' => tr('No talkgroup selected'),
+        'private call not connected' => tr('Private call not connected'),
+        _ => reason,
+      };
+}
+
 class GroupCallState {
   GroupCallState(this.gssi, this.talker, this.talkerName, this.priority, this.callId, {DateTime? since}) : since = since ?? DateTime.now();
   final int gssi;
@@ -187,6 +206,27 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   final Map<int, RemoteLocation> locations = {};
   int _nextLocalId = 1;
   String? toast;
+
+  /// The last PTT denial, shown over the status card for [deniedShowTime]
+  /// (null when none is showing). [PttDenial.talker] is the ISSI holding the
+  /// floor when the group was busy.
+  PttDenial? pttDenied;
+  Timer? _deniedTimer;
+  static const deniedShowTime = Duration(seconds: 3);
+
+  void _showDenied(String reason) {
+    pttDenied = PttDenial(reason);
+    _deniedTimer?.cancel();
+    _deniedTimer = Timer(deniedShowTime, () {
+      pttDenied = null;
+      notifyListeners();
+    });
+  }
+
+  void _clearDenied() {
+    _deniedTimer?.cancel();
+    pttDenied = null;
+  }
 
   PttInput? _pttInput;
   StreamSubscription<PttInputEvent>? _pttSub;
@@ -713,6 +753,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         _trackScan();
         _logEnd(callId);
       case AppEvent_TxGranted(:final callId):
+        _clearDenied();
         myTxCallId = callId;
         myTxSince = DateTime.now();
         final g = settings.selectedGssi;
@@ -724,7 +765,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       case AppEvent_TxDenied(:final reason):
         _clearLatch();
         HapticFeedback.vibrate();
-        toast = tr('PTT denied: {0}', [reason]);
+        _showDenied(reason);
       case AppEvent_TxEnded(:final callId, :final preempted):
         if (myTxCallId == callId) {
           myTxCallId = null;
@@ -1218,6 +1259,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _deniedTimer?.cancel();
     _stopPttInput();
     _pocSub?.cancel();
     PocPtt.stop();

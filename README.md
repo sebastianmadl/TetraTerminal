@@ -46,6 +46,8 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 - Who is talking: the callsign from the RadioID.net list, with the name
   (from your contacts or sent by the radio) and the ISSI small below it,
   and the last talkers on the radio screen.
+- PTT refused while someone else talks: the status card shows that
+  station's callsign big for three seconds.
 
 **Calls**
 - Private calls, full or half duplex, ringing or direct.
@@ -109,7 +111,7 @@ The pictures are rendered from the app's code with sample data
 | Connection profiles (several servers / ISSIs), passwords in the keychain | ✅ in app |
 | Contacts with search across the RadioID.net list, favourites and speed dial (`*1` on the keypad), call log | ✅ in app |
 | Server extensions when offered: `mni` (Multi Network), `group-access` | ✅ in app |
-| Radio screen with scan hold, level meter, last talkers | ✅ in app |
+| Radio screen with scan hold, level meter, last talkers, refused PTT in the status card | ✅ in app |
 | Voice codec fix (bit-exact ACELP encoder) and audio chain around the codec, see [below](#voice-codec-and-audio-chain) | ✅ in app |
 | iOS: Live Activity, Dynamic Island, widget, background audio, own microphone capture | ✅ in app |
 | PoC radios (Hytera P60): hardware PTT key, channel knob, status LED, speaker microphone | ✅ in app |

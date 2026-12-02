@@ -9,6 +9,14 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.6.8 (2026-12-02)
+
+- PTT refused: instead of the bar at the bottom ("PTT denied: 2635277 is
+  talking") the status card on the Radio tab shows for three seconds who
+  holds the floor, the callsign big and the ISSI small below it ("PTT
+  denied · talker active"). Other reasons (no talkgroup selected, …) show
+  there as text. On the other tabs the bar at the bottom stays.
+
 ## 1.6.7 (2026-12-01)
 
 - Hytera P60 and related PoC radios: a plugged speaker microphone is used

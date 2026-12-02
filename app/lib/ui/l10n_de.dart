@@ -629,6 +629,12 @@ const german = <String, String>{
       'Lautstärke {0}/{1}',
   'PTT denied: {0}':
       'PTT abgelehnt: {0}',
+  'PTT denied':
+      'PTT abgelehnt',
+  'PTT denied · talker active':
+      'PTT abgelehnt · Sprecher aktiv',
+  'Private call not connected':
+      'Einzelruf nicht verbunden',
   'Transmission pre-empted by a higher priority call':
       'Durchgang von einem Ruf höherer Priorität verdrängt',
   'Flash message from {0}: {1}':

@@ -30,6 +30,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  DateTime? _deniedSeen;
   late int _tab = widget.initialTab;
   final _calls = GlobalKey<CallsScreenState>();
   final _contacts = GlobalKey<ContactsScreenState>();
@@ -111,6 +112,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final ringing = m.privateCall?.incoming == true && m.privateCall?.state == 'ringing';
     if (ringing) _tab = 1;
     final tab = _tab;
+    // A refused PTT shows in the Radio tab's status card; on any other tab
+    // the bar at the bottom still tells it.
+    final denied = m.pttDenied;
+    if (denied != null && denied.at != _deniedSeen) {
+      _deniedSeen = denied.at;
+      if (tab != 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('PTT denied: {0}', [denied.text]))));
+        });
+      }
+    }
     final unread = m.unreadMessages();
 
     final items = [
@@ -314,7 +326,7 @@ class NowCard extends StatelessWidget {
     };
     final compact = MediaQuery.sizeOf(context).height < TabPage.compactHeight;
 
-    return AnimatedContainer(
+    Widget card = AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
       margin: const EdgeInsets.symmetric(horizontal: Tokens.gutter),
@@ -373,6 +385,44 @@ class NowCard extends StatelessWidget {
         ]),
       ),
     );
+    final d = m.pttDenied;
+    if (d == null) return card;
+    // PTT refused: for a few seconds the card names who holds the floor
+    // (callsign big, ISSI small), or the reason when it was not a busy group.
+    final who = d.talker != null ? m.nameOf(d.talker!) : null;
+    final issi = who != null && who != 'ISSI ${d.talker}' ? '${d.talker}' : null;
+    return Stack(children: [
+      card,
+      Positioned.fill(
+        child: Semantics(
+          liveRegion: true,
+          child: Container(
+            key: const ValueKey('ptt-denied'),
+            margin: const EdgeInsets.symmetric(horizontal: Tokens.gutter),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFA1C1C1E),
+              borderRadius: BorderRadius.circular(Tokens.radiusLarge),
+              border: Border.all(color: Tokens.talk, width: 2),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(CupertinoIcons.hand_raised_fill, size: 18, color: Tokens.talk),
+                  const SizedBox(width: 6),
+                  Text(tr(who != null ? 'PTT denied · talker active' : 'PTT denied'), style: text.titleSmall?.copyWith(color: Tokens.talk, fontWeight: FontWeight.w700)),
+                ]),
+                const SizedBox(height: 2),
+                Text(who ?? d.text,
+                    style: (who != null ? text.displaySmall : text.titleLarge)?.copyWith(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: who != null ? -.5 : 0)),
+                if (issi != null) Text(issi, style: text.titleSmall?.copyWith(color: Colors.white70, fontFeatures: const [FontFeature.tabularFigures()])),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 }
 
