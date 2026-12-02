@@ -7,7 +7,7 @@
 <p align="center">
   Your phone or PoC radio as a TETRA terminal.<br>
   Group calls with push-to-talk, private calls, text messages and location,
-  over the Brew (TETRA Homebrew) protocol.
+  over the Brew (TETRA Homebrew) protocol..
 </p>
 
 <p align="center">
