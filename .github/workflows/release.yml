@@ -222,8 +222,12 @@ jobs:
           name: ios
           path: dist/*.ipa
 
+  # Published as soon as the Android build is done, so the apps' update
+  # reminder sees the new version even when no macOS runner is free. A later
+  # re-run of the iOS job runs this job again and adds the IPA.
   release:
     needs: [version, android, ios]
+    if: ${{ !cancelled() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -232,7 +236,10 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: |
+          ls dist/*-android-universal.apk dist/*-android-arm64.apk dist/*-android-arm32.apk dist/*-android-poc.apk
+          ls dist/*.ipa || echo "::warning::No IPA (iOS job did not finish); re-run it to add the IPA to this release."
+          cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       # Which file is for which device, how to install, and the changelog
       # section of this version.
       - name: Release notes
@@ -243,7 +250,8 @@ jobs:
           name: TETRA Terminal ${{ needs.version.outputs.name }}
           target_commitish: ${{ github.sha }}
           prerelease: ${{ inputs.prerelease || contains(needs.version.outputs.name, '-') }}
-          fail_on_unmatched_files: true
+          # The IPA may be missing (see above); the APKs are checked in "Checksums".
+          fail_on_unmatched_files: false
           body_path: notes.md
           files: |
             dist/*.apk

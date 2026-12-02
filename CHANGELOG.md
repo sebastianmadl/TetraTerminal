@@ -9,6 +9,20 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.6.9 (2026-12-02)
+
+- Android: update reminder. When the app starts (at most every 12 hours)
+  it asks GitHub for the newest release and, if it is newer, shows what is
+  new with Install / Later / Skip. Install downloads the file that fits
+  this installation (phone universal, arm64 or 32-bit, or the PoC radio
+  version, told apart by the build number and the key service), checks it
+  against `SHA256SUMS.txt` and opens Android's installer; the first time
+  Android asks to allow installs from the app. Settings > App update shows
+  the installed version and kind, checks by hand and switches the reminder
+  off. *(not yet verified on a device)*
+- Releases are published as soon as the Android build is done; the iPhone
+  file is added when the iOS job finishes.
+
 ## 1.6.8 (2026-12-02)
 
 - PTT refused: instead of the bar at the bottom ("PTT denied: 2635277 is

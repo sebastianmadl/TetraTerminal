@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Hands a downloaded update to the system installer; Android asks the
+         user once to allow installs from this app. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <application>
+        <!-- Shares only the downloaded APK (cache/updates/) with the installer. -->
+        <provider
+            android:name="org.tetra.update.UpdateFileProvider"
+            android:authorities="${applicationId}.tetra_update"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/tetra_update_paths"/>
+        </provider>
+    </application>
+</manifest>

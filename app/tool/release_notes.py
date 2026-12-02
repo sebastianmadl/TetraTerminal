@@ -21,6 +21,8 @@ GUIDE = """## Which file do I need?
 ### Android
 Download the APK on the device and open it; Android asks once to allow
 installing from this source. An update installs over the previous release.
+From 1.6.9 on the app reminds you of a new release by itself and installs the
+file that fits (Settings > App update), so this download is needed only once.
 If Android refuses the update, an older test build signed with another key is
 installed: uninstall it once, then install this one.
 

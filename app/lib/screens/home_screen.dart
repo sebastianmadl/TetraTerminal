@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../model/terminal_model.dart';
 import '../model/settings.dart';
+import '../services/app_update.dart';
 import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
 import '../ui/glass.dart';
@@ -19,6 +20,7 @@ import 'contacts_screen.dart';
 import 'messages_screen.dart';
 import 'settings_screen.dart';
 import 'talkgroups_screen.dart';
+import 'update_ui.dart';
 
 /// App shell: five tabs. iOS uses the Cupertino tab bar (translucent, SF-style
 /// glyphs), Android the Material navigation bar.
@@ -39,12 +41,36 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _firstStart());
+    _lifecycle = AppLifecycleListener(onResume: _remindUpdate);
+  }
+
+  late final AppLifecycleListener _lifecycle;
+  bool _reminding = false;
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   Future<void> _firstStart() async {
-    if (!Settings.firstStartPrompts) return;
-    await _askLanguage();
-    await _askKeyService();
+    if (Settings.firstStartPrompts) {
+      await _askLanguage();
+      await _askKeyService();
+    }
+    await _remindUpdate();
+  }
+
+  /// Android: a newer release is out (checked at most every 12 hours).
+  Future<void> _remindUpdate() async {
+    if (!AppUpdater.supported || _reminding) return;
+    _reminding = true;
+    try {
+      final r = await AppUpdater.instance.due();
+      if (r != null && mounted) await remindUpdate(context, r);
+    } finally {
+      _reminding = false;
+    }
   }
 
   /// First start: choose the language. Both languages are on the sheet, as

@@ -1,0 +1,19 @@
+name: app_update
+description: Android self-update for TETRA Terminal (build info, install permission, hand an APK to the system installer).
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: org.tetra.update
+        pluginClass: AppUpdatePlugin

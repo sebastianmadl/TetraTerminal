@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../model/settings.dart';
 import '../model/terminal_model.dart';
+import '../services/app_update.dart';
 import '../services/call_alert.dart';
 import '../services/version.dart';
 import '../ui/adaptive.dart';
@@ -19,6 +20,7 @@ import '../ui/level_meter.dart';
 import '../ui/theme.dart';
 import 'home_screen.dart';
 import 'profile_sheet.dart';
+import 'update_ui.dart';
 
 /// Auto-stop of tap-to-talk (seconds; 0 = off).
 const pttAutoStopChoices = {0: 'Off', 30: '30 s', 60: '1 min', 120: '2 min', 300: '5 min'};
@@ -108,6 +110,17 @@ class SettingsScreen extends StatelessWidget {
                 summary: radioIdStatus(m),
                 page: const DatabaseSettings(),
               ),
+              if (AppUpdater.supported)
+                ListenableBuilder(
+                  listenable: AppUpdater.instance,
+                  builder: (context, _) => MenuTile(
+                    icon: CupertinoIcons.arrow_down_circle_fill,
+                    color: const Color(0xFF34A853),
+                    title: 'App update',
+                    summary: updateSummary(AppUpdater.instance),
+                    page: const UpdateSettings(),
+                  ),
+                ),
             ]),
             if (m.multiNetwork)
               Section(

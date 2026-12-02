@@ -203,6 +203,7 @@ app/             Flutter UI (Radio, Calls, Messages, Contacts, Settings)
     tetra_call/     Incoming call ringing (CallKit / Android), message alerts
     tetra_live/     Live Activity (iOS), status notification and service (Android)
     tetra_mic/      iOS microphone capture
+    app_update/     Android: build info, install permission, hands an update to the installer
 ```
 
 All TETRA logic lives in Rust, so Android and iOS behave identically. The
@@ -224,6 +225,12 @@ Finished builds are on the
 [Releases page](https://github.com/sebastianmadl/TetraTerminal/releases),
 with a note on which file is for which device. The iPhone build is unsigned
 and has to be sideloaded.
+
+On Android the app keeps itself up to date: it reminds you of a new release
+and installs the file that fits the installed one (phone or PoC radio
+version, same CPU type), checked against the release's checksums. Settings >
+App update checks by hand or turns the reminder off. A build that came from
+the Actions page updates the same way once a newer release is out.
 
 ### Builds from GitHub Actions (no Mac needed)
 
