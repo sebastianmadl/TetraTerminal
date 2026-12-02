@@ -76,6 +76,9 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 - Audio tuned for radio: automatic transmit level, noise suppression, receive
   level control.
 - Light and dark, German and English.
+- Android keeps itself up to date: a reminder when a new release is out,
+  and one tap installs the file that fits the device (phone or PoC radio
+  version).
 
 ### On Android and PoC radios
 
@@ -119,6 +122,7 @@ The pictures are rendered from the app's code with sample data
 | Messages: new-message search, tone and notification, unread counters, kept across restarts | ✅ checked on a device |
 | Group SDS: ISSI / GSSI choice when writing, sender per message in group chats, message button in the group menu and the group list | ✅ in app |
 | German and English | ✅ in app |
+| Android update reminder: newest GitHub release, matching APK (phone universal / arm64 / arm32 or PoC), checksum, system installer | ✅ in app |
 
 "Live-tested" means two instances of the client exchanged it through a real
 brew-server, with Digest auth on (8/8 scenarios, no
@@ -314,8 +318,8 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
 
 * **Device tests open** for the newest features, see the notes in
   [CHANGELOG.md](CHANGELOG.md) (Back / Quit app on Android, Play Protect
-  with the phone APK, contacts search and speed dial). Calls and messages
-  were checked on a device on 2026-11-27.
+  with the phone APK, contacts search and speed dial, the update reminder).
+  Calls and messages were checked on a device on 2026-11-27.
 * **Android cannot bring the app to the front by itself** while the phone is
   unlocked and the app is in the background; a call shows as a heads-up
   notification there.
