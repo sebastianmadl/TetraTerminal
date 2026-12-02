@@ -21,8 +21,7 @@ on:
 
 jobs:
   testflight:
-    runs-on: self-hosted
-    labels: ios-runner
+    runs-on: [self-hosted, ios-runner]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
