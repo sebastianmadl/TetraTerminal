@@ -57,8 +57,8 @@ void main() {
       expect(q.pingMs, isNull);
     });
 
-    test('the round trip sets the level', () {
-      for (final (ms, level) in [(40, 4), (149, 4), (150, 3), (299, 3), (300, 2), (599, 2), (600, 1), (3000, 1)]) {
+    test('the usual round trip sets the level, with wide limits', () {
+      for (final (ms, level) in [(30, 4), (124, 4), (125, 3), (249, 3), (250, 2), (499, 2), (500, 1), (3000, 1)]) {
         q = LinkQuality(clock: () => now);
         ping(ms);
         expect(q.level, level, reason: '$ms ms');
@@ -66,13 +66,41 @@ void main() {
     });
 
     test('one slow ping among fast ones does not change the level', () {
-      ping(50);
-      ping(60);
-      ping(900);
-      expect(q.level, 4);
+      for (final ms in [50, 60, 55, 52, 58, 54, 51, 57, 53, 56, 50, 54, 52, 57, 51, 55, 53, 56, 52, 54, 900]) {
+        ping(ms);
+      }
+      expect(q.typicalMs, lessThan(60));
+      expect(q.pingJitterMs, lessThan(LinkQuality.unevenMs));
+      expect(q.level, 3, reason: 'the spike costs one bar at most');
       expect(q.pingMs, 900, reason: 'the figure is the last measurement');
-      ping(900);
-      expect(q.level, 1, reason: 'two of the last three are slow');
+    });
+
+    test('a steady connection is very good however the voice arrived', () {
+      // Sebastian's iPhone on 5G, 2026-12-03: ping 54 ms, 24 "drop-outs".
+      for (var i = 0; i < 20; i++) {
+        now = now.add(const Duration(seconds: 2));
+        q.add(rttMs: 50 + i % 5, missed: 0, jitterMs: 90, frames: 30, late: 10, stalls: 2);
+      }
+      expect(q.level, 4);
+      expect((q.latePercent, q.stalls), (33, 40), reason: 'still shown as figures');
+    });
+
+    test('pings that jump about lower the level', () {
+      for (final ms in [60, 110, 50, 100, 55, 105]) {
+        ping(ms);
+      }
+      expect(q.pingJitterMs, inInclusiveRange(40, 99));
+      expect(q.level, 3);
+      for (final ms in [60, 260, 70, 270, 60, 250]) {
+        ping(ms);
+      }
+      expect(q.pingJitterMs, inInclusiveRange(100, 199));
+      expect(q.level, 2);
+      for (final ms in [400, 60, 420, 80, 450, 70, 430, 60]) {
+        ping(ms);
+      }
+      expect(q.pingJitterMs, greaterThanOrEqualTo(200));
+      expect(q.level, 1);
     });
 
     test('a ping without an answer: poor, two in a row: no answer', () {
@@ -91,35 +119,15 @@ void main() {
       expect(q.level, 0);
     });
 
-    test('late voice lowers a good ping', () {
-      ping(50);
-      now = now.add(const Duration(seconds: 2));
-      q.add(rttMs: 50, missed: 0, jitterMs: 12, frames: 100, late: 0);
-      expect(q.level, 4);
-      expect((q.jitterMs, q.latePercent), (12, 0));
-      q.add(rttMs: 50, missed: 0, jitterMs: 35, frames: 100, late: 0);
-      expect(q.level, 3, reason: 'jitter from 30 ms');
-      q.add(rttMs: 50, missed: 0, jitterMs: 35, frames: 100, late: 12);
-      expect(q.latePercent, 4);
-      expect(q.level, 2, reason: '3 % late and more');
-      q.add(rttMs: 50, missed: 0, jitterMs: 90, frames: 100, late: 60, stalls: 2);
-      expect(q.latePercent, 18);
-      expect(q.level, 1);
-      expect(q.stalls, 2);
-    });
-
     test('voice figures cover the last minute, drop-outs five minutes', () {
       ping(50);
       q.add(rttMs: 50, missed: 0, jitterMs: 80, frames: 100, late: 50, stalls: 3);
-      expect(q.level, 1);
       now = now.add(const Duration(seconds: 50));
       ping(50);
-      expect((q.jitterMs, q.latePercent, q.stalls), (80, 50, 3));
-      expect(q.level, 1, reason: 'the late voice is still inside the minute');
+      expect((q.voiceJitterMs, q.latePercent, q.stalls), (80, 50, 3));
       now = now.add(const Duration(seconds: 20));
       ping(50);
-      expect((q.jitterMs, q.latePercent, q.stalls), (null, null, 3));
-      expect(q.level, 4);
+      expect((q.voiceJitterMs, q.latePercent, q.stalls), (null, null, 3));
       now = now.add(const Duration(minutes: 5));
       ping(50);
       expect(q.stalls, 0);
@@ -187,8 +195,9 @@ void main() {
     expect(find.text('Online'), findsOneWidget);
     expect(find.byKey(const ValueKey('weak-connection')), findsNothing);
 
-    m.handleEvent(_q(rtt: 700));
-    m.handleEvent(_q(rtt: 700));
+    for (var i = 0; i < 4; i++) {
+      m.handleEvent(_q(rtt: 1200));
+    }
     await t.pump();
     expect(t.widget<SignalBars>(find.byType(SignalBars)).level, 1);
     expect(find.text('Schlecht'), findsOneWidget);
@@ -196,7 +205,7 @@ void main() {
     // The radio screen explains missing audio.
     expect(find.byKey(const ValueKey('weak-connection')), findsOneWidget);
     expect(find.text('Schwache Internetverbindung'), findsOneWidget);
-    expect(find.text('Ping 700 ms. Ton kann aussetzen.'), findsOneWidget);
+    expect(find.textContaining('Ping 1200 ms · schwankt um '), findsOneWidget);
 
     m.handleEvent(_q(missed: 2));
     await t.pump();
@@ -217,14 +226,13 @@ void main() {
       L.current = 'de';
       final m = _model();
       await t.pumpWidget(_app(m));
-      m.handleEvent(_q(rtt: 450, jitter: 85, frames: 100, late: 4, stalls: 1));
+      m.handleEvent(_q(rtt: 350, jitter: 85, frames: 100, late: 4, stalls: 1));
       await t.pump();
       await t.tap(find.byType(LinkPill).first);
       await t.pumpAndSettle();
 
       expect(find.text('Verbindung: Mäßig'), findsOneWidget);
-      expect(find.text('450 ms'), findsOneWidget);
-      expect(find.text('85 ms'), findsOneWidget);
+      expect(find.text('350 ms'), findsOneWidget);
       expect(find.text('4 %'), findsOneWidget);
       final screen = Offset.zero & size;
       final android = platform == TargetPlatform.android;
@@ -239,6 +247,7 @@ void main() {
       m.handleEvent(_q(rtt: 70));
       await t.pump();
       expect(find.text('70 ms'), findsOneWidget);
+      expect(find.text('580 ms'), findsNothing, reason: 'the variation needs three pings');
 
       // Disconnect asks once, then closes the sheet.
       await t.tap(find.byKey(const ValueKey('disconnect')));

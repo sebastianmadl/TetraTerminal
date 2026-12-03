@@ -17,6 +17,9 @@ pub const PING_FAST: Duration = Duration::from_secs(2);
 /// A ping without an answer after this long counts as missed.
 pub const PING_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// [`Pinger::poll`] is called at least this often while the app runs.
+const SUSPENDED: Duration = Duration::from_secs(3);
+
 /// One Brew traffic frame of speech.
 const FRAME: Duration = Duration::from_millis(60);
 /// Later than this past its slot, a frame is beyond what the playout buffer covers.
@@ -49,10 +52,16 @@ impl Pinger {
     /// Call regularly (about once a second). `fast` picks the ping spacing.
     pub fn poll(&mut self, now: Instant, fast: bool) -> Option<Probe> {
         if let Some((_, sent)) = self.waiting {
-            if now.duration_since(sent) < PING_TIMEOUT {
+            let waited = now.duration_since(sent);
+            if waited < PING_TIMEOUT {
                 return None;
             }
             self.waiting = None;
+            // Far past the timeout nobody looked in between: the app was
+            // suspended, which says nothing about the connection.
+            if waited >= PING_TIMEOUT + SUSPENDED {
+                return self.poll(now, fast);
+            }
             self.missed += 1;
             return Some(Probe::Missed);
         }
@@ -101,6 +110,12 @@ pub struct VoiceArrival {
 }
 
 impl VoiceArrival {
+    /// The next frame starts a new transmission: the time since the last one
+    /// is no gap in running speech (another talker, another call).
+    pub fn new_transmission(&mut self) {
+        self.last = None;
+    }
+
     pub fn frame(&mut self, now: Instant) {
         let same_spurt = self.last.is_some_and(|t| now.duration_since(t) < SPURT_GAP);
         if let (true, Some(last), Some(due)) = (same_spurt, self.last, self.due) {
@@ -188,6 +203,18 @@ mod tests {
     }
 
     #[test]
+    fn a_ping_that_waited_through_a_suspended_app_is_not_missed() {
+        let t0 = Instant::now();
+        let mut p = Pinger::default();
+        let Some(Probe::Send(a)) = p.poll(t0, false) else { panic!() };
+        // iOS suspended the app for a minute: no poll in between.
+        let Some(Probe::Send(b)) = p.poll(t0 + ms(60_000), false) else { panic!("a fresh ping instead of a miss") };
+        assert_eq!(p.missed, 0);
+        assert_eq!(p.pong(&a, t0 + ms(60_010)), None);
+        assert_eq!(p.pong(&b, t0 + ms(60_050)), Some(ms(50)));
+    }
+
+    #[test]
     fn even_voice_has_no_jitter() {
         let t0 = Instant::now();
         let mut v = VoiceArrival::default();
@@ -218,6 +245,19 @@ mod tests {
         assert_eq!((r.frames, r.stalls), (25, 1));
         assert_eq!(r.late, 1, "only the frame that ended the gap was too late for the buffer");
         assert!(r.jitter_ms > 10, "jitter {}", r.jitter_ms);
+    }
+
+    #[test]
+    fn a_change_of_talker_is_not_a_stall() {
+        let t0 = Instant::now();
+        let mut v = VoiceArrival::default();
+        v.frame(t0);
+        v.frame(t0 + ms(60));
+        // The next talker starts 500 ms later: call control came in between.
+        v.new_transmission();
+        v.frame(t0 + ms(560));
+        v.frame(t0 + ms(620));
+        assert_eq!(v.take(), Some(VoiceReport { jitter_ms: 0, frames: 4, late: 0, stalls: 0 }));
     }
 
     #[test]

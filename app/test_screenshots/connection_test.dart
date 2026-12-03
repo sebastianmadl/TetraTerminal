@@ -94,18 +94,22 @@ Future<void> _shot(WidgetTester t, String name, TerminalModel m, Widget home, {B
 AppEvent _q({int? rtt, int missed = 0, int? jitter, int frames = 0, int late = 0, int stalls = 0}) =>
     AppEvent.linkQuality(rttMs: rtt, missed: missed, jitterMs: jitter, frames: frames, lateFrames: late, stalls: stalls);
 
-/// A connection that got worse: the graph of the sheet.
-void _history(TerminalModel m, List<int?> pings, {int? jitter, int late = 0, int stalls = 0}) {
+/// Pings two seconds apart, the last one now.
+void _history(TerminalModel m, List<int?> pings, {int late = 0, int stalls = 0}) {
+  final end = DateTime.now();
   var missed = 0;
   for (final (i, ms) in pings.indexed) {
+    m.quality.clock = () => end.subtract(Duration(seconds: 2 * (pings.length - 1 - i)));
     missed = ms == null ? missed + 1 : 0;
     final last = i == pings.length - 1;
-    m.handleEvent(_q(rtt: ms, missed: missed, jitter: last ? jitter : null, frames: last && jitter != null ? 100 : 0, late: last ? late : 0, stalls: last ? stalls : 0));
+    m.handleEvent(_q(rtt: ms, missed: missed, jitter: last ? 20 : null, frames: last ? 100 : 0, late: last ? late : 0, stalls: last ? stalls : 0));
   }
+  m.quality.clock = () => end;
 }
 
-const _fair = [52, 48, 55, 61, 49, 120, 230, 410, 380, 520, 640, 590, 300, 180, 250, 420, 610, 700, 520, 450, 430, 450];
-const _poor = [60, 55, 300, 520, 640, 700, 810, null, 760, 690, 640];
+const _good = [48, 52, 47, 55, 49, 51, 46, 62, 50, 48, 53, 49, 47, 51, 54, 48, 50, 49, 52, 47, 51, 48, 54, 50, 49, 53, 48, 51, 54];
+const _fair = [52, 48, 55, 61, 49, 90, 150, 240, 210, 300, 340, 310, 220, 180, 230, 290, 330, 360, 300, 280, 290, 330, 310, 320, 340, 320, 330];
+const _poor = [60, 55, 150, 280, 390, 520, 640, null, 760, 610, 700, 590, 720, 630, 680];
 
 void main() {
   setUpAll(() async {
@@ -130,13 +134,13 @@ void main() {
 
 
   for (final (name, p, b, size, pings, sheet) in <(String, TargetPlatform, Brightness, Size?, List<int?>, bool)>[
-    ('gut-iphone', TargetPlatform.iOS, Brightness.dark, null, [48, 52, 48], false),
-    ('maessig-iphone-hell', TargetPlatform.iOS, Brightness.light, null, _fair, false),
+    ('gut-iphone', TargetPlatform.iOS, Brightness.dark, null, _good, false),
     ('schlecht-iphone', TargetPlatform.iOS, Brightness.dark, null, _poor, false),
-    ('schlecht-android', TargetPlatform.android, Brightness.dark, null, _poor, false),
     ('schlecht-poc', TargetPlatform.android, Brightness.dark, const Size(320, 533), _poor, false),
+    ('details-gut-iphone', TargetPlatform.iOS, Brightness.dark, null, _good, true),
     ('details-iphone', TargetPlatform.iOS, Brightness.dark, null, _fair, true),
     ('details-iphone-hell', TargetPlatform.iOS, Brightness.light, null, _fair, true),
+    ('details-schlecht-iphone', TargetPlatform.iOS, Brightness.dark, null, _poor, true),
     ('details-android', TargetPlatform.android, Brightness.dark, null, _fair, true),
     ('details-poc', TargetPlatform.android, Brightness.dark, const Size(320, 533), _fair, true),
   ]) {
@@ -145,12 +149,7 @@ void main() {
       addTearDown(() => L.current = 'en');
       final m = _model();
       if (size != null) m.settings.pocPttEnabled = true;
-      if (sheet) {
-        m.handleEvent(const AppEvent.connected());
-        m.handleEvent(const AppEvent.disconnected(reason: 'x'));
-        m.handleEvent(const AppEvent.connected());
-      }
-      _history(m, pings, jitter: sheet ? 85 : (pings.length > 5 ? 70 : null), late: sheet ? 4 : (pings.length > 5 && pings.contains(null) ? 12 : 0), stalls: sheet ? 1 : 0);
+      _history(m, pings, late: identical(pings, _good) ? 0 : 4, stalls: identical(pings, _good) ? 0 : 3);
       await _shot(t, 'verbindung-$name', m, const HomeScreen(), b: b, p: p, size: size, act: !sheet ? null : (t) async => t.tap(find.byType(LinkPill).first));
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 5));

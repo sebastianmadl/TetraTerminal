@@ -9,6 +9,26 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.7.1 (2026-12-03)
+
+- Connection quality: the bars now come from the ping alone. In 1.7.0 the
+  "drop-outs" counted in the received speech pulled the level down, and
+  they were counted wrongly (a change of talker counted as a gap), so a
+  phone on a fast connection with a 50 ms ping showed "Poor" all the time.
+  Late speech and drop-outs are still shown in the sheet, under "Received
+  speech", but they also depend on the talker's connection and no longer
+  move the bars; pauses between two transmissions are no longer counted.
+- The limits: a usual ping below 125 ms is very good, below 250 ms good,
+  below 500 ms fair. New is the ping variation (how much the ping changes
+  from one measurement to the next: below 40 ms very good, below 100 ms
+  good, below 200 ms fair), because a changing delay is what makes
+  audio drop out, not a steady one. The worse of the two sets the bars.
+- The ping graph has a scale: milliseconds on the left (it grows with the
+  slowest ping shown), the last minute from left to right with a mark every
+  10 seconds.
+- A ping that was waiting while iOS had the app suspended is no longer
+  counted as unanswered.
+
 ## 1.7.0 (2026-12-03)
 
 - Connection quality. The status pill ("Online") shows four bars like the

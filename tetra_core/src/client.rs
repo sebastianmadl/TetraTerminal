@@ -484,6 +484,11 @@ impl Session {
             Message::Service { kind: p::SERVICE_CALL_NETWORK, .. } => {}
             Message::Error { kind, .. } => self.emit(ClientEvent::ServerError { kind: *kind }),
             _ => {
+                // Call control (a new talker, the end of a transmission) between
+                // two voice frames: the pause is not a gap in running speech.
+                if matches!(msg, Message::CallControl { .. }) {
+                    self.voice_arrival.new_transmission();
+                }
                 let o = self.engine.on_message(&msg);
                 self.apply(o);
             }

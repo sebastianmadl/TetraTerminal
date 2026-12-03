@@ -9,21 +9,36 @@ class PingSample {
 
 /// How good the connection to the server is, from the measurements of the
 /// core (tetra_core `quality.rs`): a WebSocket ping every 10 s (every 2 s
-/// during voice and while the figures are shown) and the spacing of the voice
-/// frames received. Brew runs over TCP, so speech is not lost on a bad
-/// connection, it arrives late: "late" is what the playout buffer cannot cover.
+/// during voice and while the figures are shown).
 ///
-/// Listeners are told about every measurement; [level] is what the rest of
-/// the app shows.
+/// The [level] comes from the pings alone. Brew runs over TCP and the pings
+/// travel in the same connection as the voice, so whatever holds up voice on
+/// our side holds up a ping too. A steady delay does not hurt a half-duplex
+/// call; what does is the delay changing, because the playout buffer only
+/// covers about 180 ms. So the level looks at the usual round trip with wide
+/// limits and at how much the pings differ from one another.
+///
+/// How the received voice arrived (late frames, drop-outs) is shown but does
+/// not change the level: it also depends on the talker's side (their radio
+/// link, a bridge from another network), which says nothing about our
+/// connection.
+///
+/// Listeners are told about every measurement.
 class LinkQuality extends ChangeNotifier {
-  LinkQuality({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
-  final DateTime Function() _clock;
+  LinkQuality({DateTime Function()? clock}) : clock = clock ?? DateTime.now;
+
+  /// The time source (tests and screen renders set their own).
+  DateTime Function() clock;
+  DateTime _clock() => clock();
 
   /// Pings kept for the graph.
   static const keep = 30;
 
-  /// Round trip below these: very good, good, fair. Above: poor.
-  static const veryGoodMs = 150, goodMs = 300, fairMs = 600;
+  /// Usual round trip below these: very good, good, fair. Above: poor.
+  static const veryGoodMs = 125, goodMs = 250, fairMs = 500;
+
+  /// Pings differing by less than these on average: very good, good, fair.
+  static const steadyMs = 40, unevenMs = 100, roughMs = 200;
 
   /// A measurement older than this says nothing about now.
   static const _fresh = Duration(seconds: 30);
@@ -77,11 +92,29 @@ class LinkQuality extends ChangeNotifier {
   /// Last round trip in ms; null without a fresh answer.
   int? get pingMs => _stale ? null : _last!.ms;
 
-  /// The middle one of the last three answers, so one slow ping does not
-  /// change the picture.
-  int? get _typicalMs {
-    final ms = [for (final p in pings.reversed) if (p.ms != null) p.ms!].take(3).toList()..sort();
+  List<int> get _freshMs {
+    final now = _clock();
+    return [for (final p in pings) if (p.ms != null && now.difference(p.at) <= const Duration(seconds: 60)) p.ms!];
+  }
+
+  /// The usual round trip: the middle one of the last five answers, so a
+  /// single slow ping does not change the picture.
+  int? get typicalMs {
+    final all = _freshMs;
+    final ms = all.sublist(all.length > 5 ? all.length - 5 : 0)..sort();
     return ms.isEmpty ? null : ms[ms.length ~/ 2];
+  }
+
+  /// How much the pings of the last minute differ from one to the next, on
+  /// average; null with fewer than three answers.
+  int? get pingJitterMs {
+    final ms = _freshMs;
+    if (ms.length < 3) return null;
+    var sum = 0;
+    for (var i = 1; i < ms.length; i++) {
+      sum += (ms[i] - ms[i - 1]).abs();
+    }
+    return (sum / (ms.length - 1)).round();
   }
 
   Iterable<({DateTime at, int frames, int late, int jitterMs})> get _recentVoice {
@@ -90,7 +123,7 @@ class LinkQuality extends ChangeNotifier {
   }
 
   /// Jitter of the voice last received, ms; null when none came in the last minute.
-  int? get jitterMs => _recentVoice.isEmpty ? null : _recentVoice.last.jitterMs;
+  int? get voiceJitterMs => _recentVoice.isEmpty ? null : _recentVoice.last.jitterMs;
 
   /// Share of the voice frames of the last minute that came too late, percent.
   int? get latePercent {
@@ -107,29 +140,18 @@ class LinkQuality extends ChangeNotifier {
     return _stalls.where((t) => now.difference(t) <= _stallWindow).length;
   }
 
-  int get _recentStalls {
-    final now = _clock();
-    return _stalls.where((t) => now.difference(t) <= _fresh).length;
-  }
-
   /// 4 very good, 3 good, 2 fair, 1 poor, 0 the server does not answer;
   /// null while nothing is known (not measured yet, or measurements too old).
   int? get level {
     if (_stale) return null;
     if (_missed >= 2) return 0;
-    final ms = _typicalMs;
+    final ms = typicalMs;
     if (ms == null) return _missed > 0 ? 0 : null;
-    var l = ms < veryGoodMs ? 4 : ms < goodMs ? 3 : ms < fairMs ? 2 : 1;
-    if (_missed > 0 && l > 1) l = 1;
-    final late = latePercent, jitter = jitterMs, stalled = _recentStalls;
-    if ((late ?? 0) >= 10 || (jitter ?? 0) >= 120 || stalled >= 2) {
-      l = l > 1 ? 1 : l;
-    } else if ((late ?? 0) >= 3 || (jitter ?? 0) >= 60 || stalled >= 1) {
-      l = l > 2 ? 2 : l;
-    } else if ((jitter ?? 0) >= 30) {
-      l = l > 3 ? 3 : l;
-    }
-    return l;
+    if (_missed > 0) return 1;
+    final byPing = ms < veryGoodMs ? 4 : ms < goodMs ? 3 : ms < fairMs ? 2 : 1;
+    final j = pingJitterMs ?? 0;
+    final bySteadiness = j < steadyMs ? 4 : j < unevenMs ? 3 : j < roughMs ? 2 : 1;
+    return byPing < bySteadiness ? byPing : bySteadiness;
   }
 
   /// English name of a [level] (translated where it is shown).

@@ -56,10 +56,10 @@ class WeakConnectionBanner extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final dead = m.qualityLevel == 0;
-    final ping = q.pingMs, late = q.latePercent ?? 0;
+    final ping = q.pingMs, jitter = q.pingJitterMs ?? 0;
     final detail = [
       if (ping != null) 'Ping $ping ms',
-      if (late > 0) tr('{0} % of speech late', [late]),
+      if (jitter >= LinkQuality.unevenMs) tr('varies by {0} ms', [jitter]),
     ].join(' · ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(Tokens.gutter, 0, Tokens.gutter, 12),
@@ -186,14 +186,14 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
         );
 
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: size.height * (small ? .92 : .82)),
+      constraints: BoxConstraints(maxHeight: size.height * .92),
       child: ListenableBuilder(
         listenable: m.quality,
         builder: (context, _) {
           final q = m.quality;
           final online = m.link == LinkState.online;
           final level = m.qualityLevel;
-          final ping = online ? q.pingMs : null, jitter = online ? q.jitterMs : null, late = online ? q.latePercent : null;
+          final ping = online ? q.pingMs : null, jitter = online ? q.pingJitterMs : null, late = online ? q.latePercent : null;
           final title = !online
               ? tr(m.link == LinkState.connecting ? 'Connecting' : 'Not connected')
               : level == null
@@ -223,31 +223,52 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                 child: Column(children: [
                   card(Padding(
-                    padding: EdgeInsets.fromLTRB(14, small ? 8 : 12, 14, small ? 8 : 12),
+                    padding: EdgeInsets.fromLTRB(14, small ? 8 : 12, 14, small ? 6 : 10),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(tr('Ping, last measurements').toUpperCase(), style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant, letterSpacing: .6)),
-                      const SizedBox(height: 6),
+                      Text(tr('Ping, last minute').toUpperCase(), style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant, letterSpacing: .6)),
+                      const SizedBox(height: 8),
                       SizedBox(
-                        height: small ? 36 : 64,
+                        height: small ? 64 : 104,
                         width: double.infinity,
-                        child: CustomPaint(painter: PingGraph(online ? List.of(q.pings) : const [], levelColor(level ?? 3), scheme.outline.withValues(alpha: .2))),
+                        child: CustomPaint(
+                          painter: PingGraph(
+                            online ? List.of(q.pings) : const [],
+                            now: q.clock(),
+                            color: levelColor(level ?? 3),
+                            grid: scheme.outline.withValues(alpha: .25),
+                            label: (text.labelSmall ?? const TextStyle(fontSize: 11)).copyWith(color: scheme.onSurfaceVariant, fontSize: 10, letterSpacing: 0, fontFeatures: const [FontFeature.tabularFigures()]),
+                            nowLabel: tr('now'),
+                          ),
+                        ),
                       ),
                     ]),
                   )),
                   SizedBox(height: small ? 8 : 12),
                   card(Column(children: [
                     row('Ping', ping == null ? '–' : '$ping ms',
-                        hint: 'Time to the server and back', grade: ping == null ? 4 : ping < LinkQuality.goodMs ? 4 : ping < LinkQuality.fairMs ? 2 : 1),
+                        hint: 'Time to the server and back', grade: ping == null || ping < LinkQuality.goodMs ? 4 : ping < LinkQuality.fairMs ? 2 : 1),
                     div,
-                    row('Jitter', jitter == null ? '–' : '$jitter ms',
-                        hint: 'How unevenly speech arrives', grade: jitter == null || jitter < 60 ? 4 : jitter < 120 ? 2 : 1),
-                    div,
-                    row('Speech late', late == null ? '–' : '$late %', hint: 'Received in the last minute', grade: late == null || late < 3 ? 4 : late < 10 ? 2 : 1),
-                    div,
-                    row('Drop-outs', '${q.stalls}', hint: 'Last 5 minutes'),
+                    row('Ping variation', jitter == null ? '–' : '$jitter ms',
+                        hint: 'Difference from one ping to the next', grade: jitter == null || jitter < LinkQuality.unevenMs ? 4 : jitter < LinkQuality.roughMs ? 2 : 1),
                     div,
                     row('Reconnected', '${q.reconnects}×', hint: 'Since the app started'),
                   ])),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(14, small ? 8 : 14, 14, 6),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(tr('Received speech').toUpperCase(), style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant, letterSpacing: .6)),
+                    ),
+                  ),
+                  card(Column(children: [
+                    row('Speech late', late == null ? '–' : '$late %', hint: 'Received in the last minute'),
+                    div,
+                    row('Drop-outs', '${q.stalls}', hint: 'Last 5 minutes'),
+                  ])),
+                  if (!small) Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+                    child: Text(tr('Also depends on the talker\'s connection, so it does not change the bars.'), style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                  ),
                 ]),
               ),
             ),
@@ -291,30 +312,62 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
   }
 }
 
-/// The last pings as a line; a ping without an answer breaks the line and
+/// The pings of the last minute over time: a ms scale on the left, a mark
+/// every 10 seconds below. A ping without an answer breaks the line and
 /// leaves a red mark at the top.
 class PingGraph extends CustomPainter {
-  PingGraph(this.pings, this.color, this.grid);
+  PingGraph(this.pings, {required this.now, required this.color, required this.grid, required this.label, required this.nowLabel});
   final List<PingSample> pings;
+  final DateTime now;
   final Color color, grid;
+  final TextStyle label;
+  final String nowLabel;
+
+  static const window = 60;
+
+  /// Top of the scale for the slowest ping shown: 200 ms or the next doubling.
+  static int scaleTop(Iterable<PingSample> pings) {
+    var worst = 0;
+    for (final p in pings) {
+      if ((p.ms ?? 0) > worst) worst = p.ms!;
+    }
+    var top = 200;
+    while (top < worst) {
+      top *= 2;
+    }
+    return top;
+  }
+
+  TextPainter _text(String s) => TextPainter(text: TextSpan(text: s, style: label), textDirection: TextDirection.ltr)..layout();
 
   @override
   void paint(Canvas canvas, Size s) {
-    var top = 800.0;
-    for (final p in pings) {
-      if ((p.ms ?? 0) > top) top = p.ms!.toDouble();
-    }
-    double y(num ms) => s.height - 2 - ms / top * (s.height - 4);
+    final shown = [for (final p in pings) if (now.difference(p.at).inSeconds <= window) p];
+    final top = scaleTop(shown);
+    final topLabel = _text('$top ms');
+    final left = topLabel.width + 6, bottom = s.height - 16.0;
+    const head = 6.0;
+    double y(num ms) => bottom - ms / top * (bottom - head);
+    double x(num secondsAgo) => s.width - secondsAgo / window * (s.width - left);
     final g = Paint()
       ..color = grid
       ..strokeWidth = 1;
-    for (final ms in [LinkQuality.veryGoodMs, LinkQuality.fairMs]) {
-      canvas.drawLine(Offset(0, y(ms)), Offset(s.width, y(ms)), g);
+
+    // ms scale: 0, half, top.
+    for (final ms in [0, top ~/ 2, top]) {
+      canvas.drawLine(Offset(left, y(ms)), Offset(s.width, y(ms)), g);
+      final t = ms == top ? topLabel : _text('$ms');
+      t.paint(canvas, Offset(left - 6 - t.width, y(ms) - t.height / 2));
     }
-    if (pings.isEmpty) return;
-    // Newest at the right edge, a full graph spans the width.
-    final step = s.width / (LinkQuality.keep - 1);
-    double x(int i) => s.width - (pings.length - 1 - i) * step;
+    // Time: a mark every 10 s, named at the ends and in the middle.
+    for (var sec = 0; sec <= window; sec += 10) {
+      canvas.drawLine(Offset(x(sec), bottom), Offset(x(sec), bottom + 4), g);
+      if (sec % 30 != 0) continue;
+      final t = _text(sec == 0 ? nowLabel : '-$sec s');
+      final tx = sec == 0 ? s.width - t.width : sec == window ? left : x(sec) - t.width / 2;
+      t.paint(canvas, Offset(tx, bottom + 5));
+    }
+
     final line = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
@@ -323,20 +376,21 @@ class PingGraph extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     final path = Path();
     var open = false;
-    for (var i = 0; i < pings.length; i++) {
-      final ms = pings[i].ms;
+    for (final p in shown) {
+      final px = x(now.difference(p.at).inMilliseconds / 1000);
+      final ms = p.ms;
       if (ms == null) {
-        canvas.drawCircle(Offset(x(i), 3), 2.5, Paint()..color = Tokens.talk);
+        canvas.drawCircle(Offset(px, head), 2.5, Paint()..color = Tokens.talk);
         open = false;
         continue;
       }
       if (open) {
-        path.lineTo(x(i), y(ms));
+        path.lineTo(px, y(ms));
       } else {
-        path.moveTo(x(i), y(ms));
-        // A single point between gaps would not show as a line.
-        canvas.drawCircle(Offset(x(i), y(ms)), 1, Paint()..color = color);
+        path.moveTo(px, y(ms));
       }
+      // Every measurement shows as a point, a lone one too.
+      canvas.drawCircle(Offset(px, y(ms)), 1.5, Paint()..color = color);
       open = true;
     }
     canvas.drawPath(path, line);

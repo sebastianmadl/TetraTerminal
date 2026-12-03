@@ -78,8 +78,9 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 - Connection quality at a glance: four bars next to "Online", like the
   signal bars of a radio. A poor connection is named on the radio screen
   ("Weak internet connection"), so missing audio has an explanation. A tap
-  on the bars opens the figures: ping with its history, jitter, late
-  speech, drop-outs and reconnects.
+  on the bars opens the figures: the ping of the last minute as a graph
+  with a scale, how much it varies, reconnects, and how the received
+  speech arrived (late, drop-outs).
 - Light and dark, German and English.
 - Android keeps itself up to date: a reminder when a new release is out,
   and one tap installs the file that fits the device (phone or PoC radio
@@ -128,7 +129,7 @@ The pictures are rendered from the app's code with sample data
 | Group SDS: ISSI / GSSI choice when writing, sender per message in group chats, message button in the group menu and the group list | ✅ in app |
 | German and English | ✅ in app |
 | Android update reminder: newest GitHub release, matching APK (phone universal / arm64 / arm32 or PoC), checksum, system installer | ✅ in app |
-| Connection quality: bars in the status pill, warning on the radio screen, sheet with ping, jitter, late speech, drop-outs, reconnects | ✅ in app |
+| Connection quality: bars in the status pill, warning on the radio screen, sheet with ping graph, ping variation, reconnects, late speech and drop-outs | ✅ in app |
 
 "Live-tested" means two instances of the client exchanged it through a real
 brew-server, with Digest auth on (8/8 scenarios, no
@@ -323,10 +324,17 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
   the client sends a WebSocket Ping (RFC 6455, 5.5.2) on the Brew connection
   every 10 s, every 2 s while voice runs or the figures are shown, and
   takes the round trip from the Pong that every WebSocket stack returns.
-  Jitter, late frames and drop-outs come from the spacing of the received
-  traffic frames (one per 60 ms). Brew runs over TCP, so speech is not lost
-  on a bad connection but arrives late; "late" is more than 120 ms behind,
-  a drop-out a gap of 300 ms and more (`tetra_core/src/quality.rs`).
+  The bars come from the pings alone: the usual round trip (below 125 ms
+  very good, below 250 ms good, below 500 ms fair) and how much the pings
+  differ from one to the next (below 40 / 100 / 200 ms); the worse of the
+  two counts, and a ping without an answer within 5 s means poor. Brew runs
+  over TCP and the pings share the connection with the voice, so whatever
+  holds up voice on this side shows in them. The spacing of the received
+  traffic frames (one per 60 ms; "late" is more than 120 ms behind, a
+  drop-out a gap of 300 ms and more inside one transmission) is shown as
+  figures but does not move the bars, because it also depends on the
+  talker's side (`tetra_core/src/quality.rs`,
+  `app/lib/services/link_quality.dart`).
 
 ## Known gaps / next steps
 
