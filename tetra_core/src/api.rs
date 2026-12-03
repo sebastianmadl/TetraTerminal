@@ -115,6 +115,11 @@ pub enum AppEvent {
     /// Group access: `{"groups":[{"gssi","mode","issis","rx_only","rx_only_issis"}],"managed"?,"listed"?}`,
     /// lists holding only our ISSI (docs/Brew-Extensions.md 12.3).
     GroupAccess { json: String },
+    /// Connection quality after every ping: round trip in ms (`None` = no
+    /// answer), pings in a row without an answer, and for the voice received
+    /// since the last report: jitter in ms, frames, late frames (more than
+    /// 120 ms behind), stalls (gaps of 300 ms and more).
+    LinkQuality { rtt_ms: Option<u32>, missed: u32, jitter_ms: Option<u32>, frames: u32, late_frames: u32, stalls: u32 },
 }
 
 fn private_info(c: &crate::calls::PrivateCall) -> PrivateCallInfo {
@@ -177,6 +182,9 @@ fn convert(e: ClientEvent) -> AppEvent {
         ClientEvent::Extensions { offered } => AppEvent::Extensions { offered },
         ClientEvent::Networks { json } => AppEvent::Networks { json },
         ClientEvent::GroupAccess { json } => AppEvent::GroupAccess { json },
+        ClientEvent::LinkQuality(q) => {
+            AppEvent::LinkQuality { rtt_ms: q.rtt_ms, missed: q.missed, jitter_ms: q.jitter_ms, frames: q.frames, late_frames: q.late, stalls: q.stalls }
+        }
         ClientEvent::Call(c) => match c {
             CallEvent::GroupTxStarted { gssi, talker, talker_name, priority, id } => AppEvent::GroupTxStarted {
                 gssi,
@@ -316,6 +324,11 @@ impl TetraClient {
     /// Microphone audio: 8 kHz mono PCM, any chunk size.
     pub fn push_mic_pcm(&self, pcm: Vec<i16>) {
         self.handle.send(Command::MicPcm(pcm));
+    }
+    /// Measure the connection every 2 s instead of every 10 s, while the app
+    /// shows the figures.
+    pub fn set_fast_probe(&self, fast: bool) {
+        self.handle.send(Command::FastProbe(fast));
     }
     pub fn shutdown(&self) {
         self.handle.send(Command::Shutdown);

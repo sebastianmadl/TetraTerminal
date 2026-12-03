@@ -348,3 +348,102 @@ async fn basestation_login_registers_like_a_station() {
     assert_eq!(groups, vec![TG]);
     h.send(Command::Shutdown);
 }
+
+fn plain_config(port: u16) -> ClientConfig {
+    ClientConfig {
+        endpoint: Endpoint {
+            url: format!("http://127.0.0.1:{port}/brew"),
+            username: ME.to_string(),
+            password: "pw".into(),
+            user_agent: "TetraTerminal/test".into(),
+            insecure_tls: false,
+            mode: Default::default(),
+        },
+        issi: ME,
+        name: None,
+        groups: vec![TG],
+        selected_group: Some(TG),
+        default_priority: 1,
+        allow_preemption: true,
+        home_network: None,
+        group_networks: HashMap::new(),
+        tx_buffer_frames: 3,
+    }
+}
+
+/// The connection is measured with WebSocket pings, which any server's
+/// WebSocket stack answers: no Brew message is involved.
+#[tokio::test(flavor = "multi_thread")]
+async fn connection_quality_from_websocket_pings() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (h, mut ev) = client::spawn(plain_config(l.local_addr().unwrap().port()));
+    let mut ws = accept_terminal(&l).await;
+    wait_for(&mut ev, |e| *e == ClientEvent::Connected).await;
+
+    // The server only reads: everything it gets besides the registration is a Ping.
+    let (seen_tx, mut seen) = tokio::sync::mpsc::unbounded_channel();
+    let (voice_tx, mut voice) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                m = ws.next() => match m {
+                    Some(Ok(WsMsg::Ping(b))) => { let _ = seen_tx.send(b.to_vec()); }
+                    Some(Ok(WsMsg::Binary(b))) => assert!(matches!(p::parse(&b).unwrap(), Message::Subscriber { .. }), "only the registration is Brew"),
+                    Some(Ok(_)) => {}
+                    _ => break,
+                },
+                Some(w) = voice.recv() => ws.send(WsMsg::Binary(w.into())).await.unwrap(),
+            }
+        }
+    });
+
+    let ClientEvent::LinkQuality(q) = wait_for(&mut ev, |e| matches!(e, ClientEvent::LinkQuality(_))).await else { unreachable!() };
+    assert!(q.rtt_ms.is_some_and(|ms| ms < 1000), "{q:?}");
+    assert_eq!((q.missed, q.jitter_ms, q.frames), (0, None, 0));
+    assert_eq!(seen.recv().await.unwrap().len(), 8, "the ping carries its sequence number");
+
+    // With voice running the next ping follows after 2 s (not 10) and
+    // reports how the frames arrived.
+    let gid = Uuid::new_v4();
+    let gt = GroupTransmission { source: PEER, destination: TG, priority: 1, access: 0, service: 0, mnemonic: None };
+    voice_tx.send(p::build_group_tx(&gid, &gt)).unwrap();
+    let mut enc = VoiceEncoder::new();
+    let started = std::time::Instant::now();
+    let mut sent = 0;
+    let q = loop {
+        for f in enc.push_frames(&gid, &[500; 480]) {
+            voice_tx.send(f).unwrap();
+            sent += 1;
+        }
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        assert!(started.elapsed() < Duration::from_secs(6), "no measurement while voice runs");
+        match ev.try_recv() {
+            Ok(ClientEvent::LinkQuality(q)) => break q,
+            _ => continue,
+        }
+    };
+    assert!(q.rtt_ms.is_some() && q.frames > 0 && q.frames <= sent, "{q:?}");
+    assert!(q.jitter_ms.is_some_and(|j| j < 60) && q.stalls == 0, "{q:?}");
+    h.send(Command::Shutdown);
+}
+
+/// A server that stops answering: the measurement says so after the timeout.
+#[tokio::test(flavor = "multi_thread")]
+async fn unanswered_ping_is_reported() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (h, mut ev) = client::spawn(plain_config(l.local_addr().unwrap().port()));
+    // Held but never read: no Pong goes back.
+    let _ws = accept_terminal(&l).await;
+    wait_for(&mut ev, |e| *e == ClientEvent::Connected).await;
+    let e = tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            if let Some(ClientEvent::LinkQuality(q)) = ev.recv().await {
+                return q;
+            }
+        }
+    })
+    .await
+    .expect("no report for the unanswered ping");
+    assert_eq!((e.rtt_ms, e.missed), (None, 1));
+    h.send(Command::Shutdown);
+}

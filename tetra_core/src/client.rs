@@ -5,6 +5,7 @@
 use crate::calls::{CallConfig, CallEngine, CallEvent, Output};
 use crate::codec::{VoiceDecoder, VoiceEncoder};
 use crate::protocol::{self as p, CallPayload, Message};
+use crate::quality::{Pinger, Probe, VoiceArrival};
 use crate::sds::{self, IncomingSds, LipReason, LipReport, Location};
 use crate::transport::{self, Endpoint, Ws};
 use futures_util::{SinkExt, StreamExt};
@@ -16,6 +17,8 @@ use uuid::Uuid;
 
 const REREGISTER_EVERY: Duration = Duration::from_secs(300);
 const TICK: Duration = Duration::from_millis(250);
+/// How often the connection probe looks whether a ping is due.
+const PROBE_TICK: Duration = Duration::from_millis(500);
 /// Brew traffic frames carry 60 ms of speech; a base station expects them at that
 /// cadence, not in the bursts a phone's audio callback produces.
 const VOICE_PACE: Duration = Duration::from_millis(60);
@@ -145,6 +148,23 @@ pub enum ClientEvent {
     Networks { json: String },
     /// `SERVICE_GROUP_ACCESS`: who may use which group, lists reduced to our ISSI.
     GroupAccess { json: String },
+    /// Connection quality, after every ping (see [`crate::quality`]).
+    LinkQuality(LinkQuality),
+}
+
+/// One connection measurement. The voice figures cover the time since the
+/// previous one and are zero while nothing was received.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LinkQuality {
+    /// Round trip of the ping; `None` = no answer within the timeout.
+    pub rtt_ms: Option<u32>,
+    /// Pings in a row without an answer.
+    pub missed: u32,
+    /// Received voice frames, and how unevenly they came (`None` without voice).
+    pub jitter_ms: Option<u32>,
+    pub frames: u32,
+    pub late: u32,
+    pub stalls: u32,
 }
 
 #[derive(Debug)]
@@ -165,6 +185,8 @@ pub enum Command {
     Dtmf(u8),
     /// Microphone PCM (8 kHz mono). Ignored unless a floor is held.
     MicPcm(Vec<i16>),
+    /// Ping every 2 s instead of every 10 s (the app shows the figures).
+    FastProbe(bool),
     Shutdown,
 }
 
@@ -204,6 +226,11 @@ struct Session {
     /// The server offered `mni` on this connection.
     mni: bool,
     group_access: bool,
+    pinger: Pinger,
+    voice_arrival: VoiceArrival,
+    fast_probe: bool,
+    /// A WebSocket Ping to send with the next flush.
+    ping_out: Option<Vec<u8>>,
 }
 
 impl Session {
@@ -230,6 +257,10 @@ impl Session {
             pending_net: HashMap::new(),
             mni: false,
             group_access: false,
+            pinger: Pinger::default(),
+            voice_arrival: VoiceArrival::default(),
+            fast_probe: false,
+            ping_out: None,
         }
     }
 
@@ -406,6 +437,7 @@ impl Session {
                 let frames = self.encoder.as_mut().unwrap().1.push_frames(&id, &pcm);
                 self.tx_queue.push(frames);
             }
+            Command::FastProbe(on) => self.fast_probe = on,
             Command::Shutdown => return false,
         }
         true
@@ -437,6 +469,7 @@ impl Session {
                 let o = self.engine.on_message(&msg);
                 self.apply(o);
                 if self.engine.focus() == Some(*id) && self.engine.tx_call() != Some(*id) || self.is_duplex_rx(*id) {
+                    self.voice_arrival.frame(Instant::now());
                     let pcm = self.decoders.entry(*id).or_default().decode(data);
                     self.emit(ClientEvent::Audio { call: *id, pcm });
                 }
@@ -515,6 +548,35 @@ impl Session {
         }
     }
 
+    /// Connection probe: sends the next ping when it is due and reports a
+    /// ping that stayed unanswered.
+    fn probe(&mut self, now: Instant) {
+        let fast = self.fast_probe || self.engine.tx_call().is_some() || self.voice_arrival.active(now);
+        match self.pinger.poll(now, fast) {
+            Some(Probe::Send(payload)) => self.ping_out = Some(payload),
+            Some(Probe::Missed) => self.report_quality(None),
+            None => {}
+        }
+    }
+
+    fn pong(&mut self, payload: &[u8], now: Instant) {
+        if let Some(rtt) = self.pinger.pong(payload, now) {
+            self.report_quality(Some(rtt.as_millis().min(u32::MAX as u128) as u32));
+        }
+    }
+
+    fn report_quality(&mut self, rtt_ms: Option<u32>) {
+        let v = self.voice_arrival.take();
+        self.emit(ClientEvent::LinkQuality(LinkQuality {
+            rtt_ms,
+            missed: self.pinger.missed,
+            jitter_ms: v.map(|v| v.jitter_ms),
+            frames: v.map_or(0, |v| v.frames),
+            late: v.map_or(0, |v| v.late),
+            stalls: v.map_or(0, |v| v.stalls),
+        }));
+    }
+
     fn tick(&mut self) {
         let o = self.engine.tick(Instant::now());
         self.apply(o);
@@ -525,6 +587,9 @@ impl Session {
 async fn flush(ws: &mut Ws, s: &mut Session) -> Result<(), tokio_tungstenite::tungstenite::Error> {
     for w in s.out.drain(..) {
         ws.feed(WsMsg::Binary(w.into())).await?;
+    }
+    if let Some(payload) = s.ping_out.take() {
+        ws.feed(WsMsg::Ping(payload.into())).await?;
     }
     ws.flush().await
 }
@@ -573,10 +638,17 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
         let mut pace = tokio::time::interval(VOICE_PACE);
         pace.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut rereg = tokio::time::interval_at(tokio::time::Instant::now() + REREGISTER_EVERY, REREGISTER_EVERY);
+        // A suspended app must not fire a burst of probes when it wakes up.
+        let mut probe = tokio::time::interval(PROBE_TICK);
+        probe.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        s.pinger = Pinger::default();
+        s.voice_arrival = VoiceArrival::default();
+        s.ping_out = None;
         let reason = loop {
             tokio::select! {
                 m = ws.next() => match m {
                     Some(Ok(WsMsg::Binary(b))) => s.incoming(&b),
+                    Some(Ok(WsMsg::Pong(b))) => s.pong(&b, Instant::now()),
                     Some(Ok(WsMsg::Close(f))) => break format!("server closed: {f:?}"),
                     Some(Ok(_)) => {}
                     Some(Err(e)) => break e.to_string(),
@@ -594,6 +666,7 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
                 _ = tick.tick() => s.tick(),
                 _ = pace.tick() => s.pace_voice(),
                 _ = rereg.tick() => { let r = s.reregistration(); s.out.extend(r); }
+                _ = probe.tick() => s.probe(Instant::now()),
             }
             if let Err(e) = flush(&mut ws, &mut s).await {
                 break e.to_string();

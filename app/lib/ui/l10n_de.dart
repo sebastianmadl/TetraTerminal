@@ -149,8 +149,6 @@ const german = <String, String>{
       'Verbindet',
   'Tap to connect':
       'Tippen zum Verbinden',
-  'Tap to disconnect':
-      'Tippen zum Trennen',
   'Disconnect from the server?':
       'Vom Server trennen?',
   'You will not hear calls until you connect again.':
@@ -728,4 +726,30 @@ const german = <String, String>{
   'Phone version · 32-bit': 'Telefon-Version · 32-Bit',
   'Phone version · universal': 'Telefon-Version · universal',
   'Test build': 'Testversion',
+  // Connection quality
+  'Tap for the connection details': 'Tippen für Details zur Verbindung',
+  'Connection: {0}': 'Verbindung: {0}',
+  'No answer': 'Keine Antwort',
+  'Poor': 'Schlecht',
+  'Fair': 'Mäßig',
+  'Good': 'Gut',
+  'Very good': 'Sehr gut',
+  'Measuring the connection': 'Verbindung wird gemessen',
+  'Weak internet connection': 'Schwache Internetverbindung',
+  'No answer from the server': 'Keine Antwort vom Server',
+  '{0} % of speech late': '{0} % der Sprache verspätet',
+  'Audio may drop out.': 'Ton kann aussetzen.',
+  'Ping, last measurements': 'Ping, letzte Messungen',
+  'Time to the server and back': 'Zeit bis zum Server und zurück',
+  'Jitter': 'Schwankung (Jitter)',
+  'How unevenly speech arrives': 'Wie ungleichmäßig die Sprache ankommt',
+  'Speech late': 'Sprache verspätet',
+  'Received in the last minute': 'Empfang der letzten Minute',
+  'Drop-outs': 'Aussetzer',
+  'Last 5 minutes': 'Letzte 5 Minuten',
+  'Reconnected': 'Neu verbunden',
+  'Since the app started': 'Seit App-Start',
+  'Quit': 'Beenden',
+  'Quit the app?': 'App beenden?',
+  'You will not hear calls until you open it again.': 'Du hörst keine Rufe, bis du sie wieder öffnest.',
 };

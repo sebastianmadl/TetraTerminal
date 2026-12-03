@@ -10,6 +10,7 @@ import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
 import '../ui/level_meter.dart';
 import '../ui/theme.dart';
+import 'connection_ui.dart';
 import 'home_screen.dart';
 
 /// The radio: who is on air, the levels, the group, who talked last, and PTT
@@ -37,6 +38,7 @@ class TalkgroupsScreen extends StatelessWidget {
       actions: const [LinkPill()],
       slivers: [
         SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 4, bottom: compact ? 8 : 12), child: tgs.isEmpty ? const NowCard() : GroupPicker(onManageGroups: onManageGroups))),
+        if (m.weakConnection) const SliverToBoxAdapter(child: WeakConnectionBanner()),
         SliverToBoxAdapter(
           child: _Card(
             padding: compact ? const EdgeInsets.fromLTRB(16, 8, 16, 8) : const EdgeInsets.fromLTRB(16, 12, 16, 12),

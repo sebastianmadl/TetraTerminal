@@ -75,6 +75,11 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
   Island.
 - Audio tuned for radio: automatic transmit level, noise suppression, receive
   level control.
+- Connection quality at a glance: four bars next to "Online", like the
+  signal bars of a radio. A poor connection is named on the radio screen
+  ("Weak internet connection"), so missing audio has an explanation. A tap
+  on the bars opens the figures: ping with its history, jitter, late
+  speech, drop-outs and reconnects.
 - Light and dark, German and English.
 - Android keeps itself up to date: a reminder when a new release is out,
   and one tap installs the file that fits the device (phone or PoC radio
@@ -123,6 +128,7 @@ The pictures are rendered from the app's code with sample data
 | Group SDS: ISSI / GSSI choice when writing, sender per message in group chats, message button in the group menu and the group list | ✅ in app |
 | German and English | ✅ in app |
 | Android update reminder: newest GitHub release, matching APK (phone universal / arm64 / arm32 or PoC), checksum, system installer | ✅ in app |
+| Connection quality: bars in the status pill, warning on the radio screen, sheet with ping, jitter, late speech, drop-outs, reconnects | ✅ in app |
 
 "Live-tested" means two instances of the client exchanged it through a real
 brew-server, with Digest auth on (8/8 scenarios, no
@@ -313,12 +319,21 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
   and the server use the `group-sds` extension. LIP uses PID 0x0A short location
   reports (76 bits), validated against the live Athens beacon in
   brew-server's tests.
+* **Connection quality** needs nothing from the server and no Brew message:
+  the client sends a WebSocket Ping (RFC 6455, 5.5.2) on the Brew connection
+  every 10 s, every 2 s while voice runs or the figures are shown, and
+  takes the round trip from the Pong that every WebSocket stack returns.
+  Jitter, late frames and drop-outs come from the spacing of the received
+  traffic frames (one per 60 ms). Brew runs over TCP, so speech is not lost
+  on a bad connection but arrives late; "late" is more than 120 ms behind,
+  a drop-out a gap of 300 ms and more (`tetra_core/src/quality.rs`).
 
 ## Known gaps / next steps
 
 * **Device tests open** for the newest features, see the notes in
   [CHANGELOG.md](CHANGELOG.md) (Back / Quit app on Android, Play Protect
-  with the phone APK, contacts search and speed dial, the update reminder).
+  with the phone APK, contacts search and speed dial, the update reminder,
+  the connection quality display and its thresholds).
   Calls and messages were checked on a device on 2026-11-27.
 * **Android cannot bring the app to the front by itself** while the phone is
   unlocked and the app is in the background; a call shows as a heads-up

@@ -11,11 +11,13 @@ import 'package:provider/provider.dart';
 import '../model/terminal_model.dart';
 import '../model/settings.dart';
 import '../services/app_update.dart';
+import '../services/link_quality.dart';
 import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
 import '../ui/glass.dart';
 import '../ui/theme.dart';
 import 'calls_screen.dart';
+import 'connection_ui.dart';
 import 'contacts_screen.dart';
 import 'messages_screen.dart';
 import 'settings_screen.dart';
@@ -224,7 +226,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Connection pill: state colour + label, tap to connect / disconnect.
+/// Connection pill: state and, while online, the connection quality as bars.
+/// Tap: connect when offline, otherwise the connection sheet (figures,
+/// Disconnect, on Android Quit app).
 class LinkPill extends StatelessWidget {
   const LinkPill({super.key});
 
@@ -237,9 +241,12 @@ class LinkPill extends StatelessWidget {
       LinkState.offline => (tr('Offline'), Theme.of(context).colorScheme.outline),
     };
     final scheme = Theme.of(context).colorScheme;
+    final level = m.qualityLevel;
+    // A poor connection is named; otherwise the bars say it next to "Online".
+    final poor = level != null && level <= 1;
     return Semantics(
       button: true,
-      label: '$label. ${tr(m.link == LinkState.offline ? 'Tap to connect' : 'Tap to disconnect')}',
+      label: '${level == null ? label : '$label, ${tr('Connection: {0}', [tr(LinkQuality.word(level))])}'}. ${tr(m.link == LinkState.offline ? 'Tap to connect' : 'Tap for the connection details')}',
       child: GestureDetector(
         onTap: () async {
           final android = defaultTargetPlatform == TargetPlatform.android;
@@ -252,14 +259,7 @@ class LinkPill extends StatelessWidget {
           }
 
           if (m.link != LinkState.offline) {
-            final go = await showActions<String>(context,
-                title: 'Disconnect from the server?', message: 'You will not hear calls until you connect again.', actions: [
-              const SheetAction('Disconnect', 'disconnect', destructive: true),
-              // Android: Back keeps the app running, this is the way out.
-              if (android) const SheetAction('Quit app', 'quit', destructive: true),
-            ]);
-            if (go == 'disconnect') await m.goOffline();
-            if (go == 'quit') await m.quitApp();
+            await showConnectionSheet(context);
           } else if (android) {
             final go = await showActions<String>(context, title: 'Offline', actions: const [
               SheetAction('Connect', 'connect'),
@@ -276,9 +276,14 @@ class LinkPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(999)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-            const SizedBox(width: 6),
-            Text(label, style: Theme.of(context).textTheme.labelLarge),
+            if (level != null) ...[
+              SignalBars(level),
+              const SizedBox(width: 7),
+            ] else ...[
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+              const SizedBox(width: 6),
+            ],
+            Text(poor ? tr(LinkQuality.word(level)) : label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: poor ? Tokens.talk : null)),
           ]),
         ),
       ),

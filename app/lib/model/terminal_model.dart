@@ -13,6 +13,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../services/audio_io.dart';
 import '../services/call_alert.dart';
+import '../services/link_quality.dart';
 import '../services/live_status.dart';
 import '../ui/l10n.dart';
 import '../services/location_service.dart';
@@ -160,6 +161,24 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   String? controlError;
   LinkState link = LinkState.offline;
   String? lastError;
+
+  /// Connection quality (ping, voice arrival). It tells its own listeners
+  /// about every measurement; the model only when [LinkQuality.level] changes.
+  final quality = LinkQuality();
+  int? _qualityLevel;
+  int _qualityWatchers = 0;
+
+  /// The level to show: only while online.
+  int? get qualityLevel => link == LinkState.online ? quality.level : null;
+
+  /// The connection is poor enough to explain missing audio.
+  bool get weakConnection => (qualityLevel ?? 4) <= 1;
+
+  /// While the figures are on screen the core measures every 2 s.
+  void watchQuality(bool on) {
+    _qualityWatchers = (_qualityWatchers + (on ? 1 : -1)).clamp(0, 99);
+    _client?.setFastProbe(fast: _qualityWatchers > 0);
+  }
 
   /// The user wants to be online (connected and not disconnected by hand).
   bool _wantOnline = false;
@@ -598,6 +617,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       ),
     );
     _client = c;
+    if (_qualityWatchers > 0) c.setFastProbe(fast: true);
     unawaited(_pump(c));
     if (settings.basestation) await _startControl();
     if (settings.lipEnabled && settings.lipDestination > 0) {
@@ -639,6 +659,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     await audio.stopMic();
     if (c != null) await c.shutdown();
     link = LinkState.offline;
+    quality.disconnected(byHand: true);
+    _qualityLevel = null;
     groupActivity.clear();
     _closeLog();
     groupAccess = const {};
@@ -738,9 +760,12 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       case AppEvent_Connected():
         link = LinkState.online;
         lastError = null;
+        quality.connected();
       case AppEvent_Disconnected(:final reason):
         link = LinkState.offline;
         lastError = reason;
+        quality.disconnected();
+        _qualityLevel = null;
         groupActivity.clear();
         _endScanHold();
         _closeLog();
@@ -840,6 +865,11 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         managedGroups = listed;
       case AppEvent_SubscriberProfiles():
         break;
+      case AppEvent_LinkQuality(:final rttMs, :final missed, :final jitterMs, :final frames, :final lateFrames, :final stalls):
+        quality.add(rttMs: rttMs, missed: missed, jitterMs: jitterMs, frames: frames, late: lateFrames, stalls: stalls);
+        // The screens show the level; the figures have their own listeners.
+        if (quality.level == _qualityLevel) return;
+        _qualityLevel = quality.level;
     }
     notifyListeners();
   }

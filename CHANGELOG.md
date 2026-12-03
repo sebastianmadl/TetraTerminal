@@ -9,6 +9,28 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.7.0 (2026-12-03)
+
+- Connection quality. The status pill ("Online") shows four bars like the
+  signal bars of a radio: very good, good, fair, poor, and "No answer"
+  when the server stops answering. With a poor connection the radio screen
+  says so under the group ("Weak internet connection", with the ping and
+  the share of late speech), so that missing audio can be told apart from
+  a quiet channel. *(not yet verified on a device)*
+- A tap on the pill opens the connection sheet: the ping with its history,
+  jitter, late speech in the last minute, drop-outs in the last five
+  minutes and reconnects since the app started. Disconnect, and on Android
+  Quit app, are buttons at the bottom of that sheet, always in view; both
+  ask once. Before, the tap opened a menu with these two.
+- How it is measured: a WebSocket ping on the Brew connection every 10
+  seconds (every 2 seconds during voice and while the sheet is open), which
+  every server answers by itself, so it works with any Brew server and
+  nothing changes in the Brew messages. Jitter, late speech and drop-outs
+  come from the spacing of the received voice frames. The levels: ping
+  below 150 ms very good, below 300 ms good, below 600 ms fair, above that
+  poor; late or uneven speech lowers the level. These limits are a first
+  setting and may change after tests on real connections.
+
 ## 1.6.9 (2026-12-02)
 
 - Android: update reminder. When the app starts (at most every 12 hours)

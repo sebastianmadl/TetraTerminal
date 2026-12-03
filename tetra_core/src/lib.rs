@@ -9,5 +9,6 @@ pub mod codec;
 pub mod control;
 pub mod denoise;
 pub mod protocol;
+pub mod quality;
 pub mod sds;
 pub mod transport;
