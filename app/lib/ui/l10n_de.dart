@@ -241,8 +241,10 @@ const german = <String, String>{
       'Nur für Testserver',
   'Logs in like a FlowStation. Only if the server\'s operator lets this app in as a station.':
       'Meldet sich wie eine FlowStation an. Nur wenn der Betreiber des Servers diese App als Station zulässt.',
-  'Logs in as an app. Works on every Brew server, TetraPack included.':
-      'Meldet sich als App an. Funktioniert auf jedem Brew-Server, auch bei TetraPack.',
+  'Logs in as an app. Works on every Brew server.':
+      'Meldet sich als App an. Funktioniert auf jedem Brew-Server.',
+  'For use on private Brew servers. Do not connect to the TetraPack core directly: apps are not wanted there, and transmitting may get your account blocked.':
+      'Für private Brew-Server gedacht. Nicht direkt mit dem TetraPack Core verbinden: Apps sind dort nicht erwünscht, und wer sendet, riskiert eine Kontosperre.',
   'Login mode':
       'Anmeldeart',
   'Control channel':

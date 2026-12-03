@@ -9,6 +9,13 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.7.2 (2026-12-03)
+
+- The connection settings and the README now say that the app is meant for
+  private Brew servers and should not be connected to the TetraPack core
+  directly: apps are not wanted there, and transmitting may get the account
+  blocked.
+
 ## 1.7.1 (2026-12-03)
 
 - Connection quality: the bars now come from the ping alone. In 1.7.0 the

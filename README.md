@@ -26,9 +26,15 @@
 TETRA Terminal runs on iPhones, Android phones and Android PoC radios such as
 the Hytera P60. It connects to a
 [brew-server](https://github.com/ysamouhos/brew-server) and logs in as a
-Terminal, the same way a radio behind a base station does, and stays
-compatible with TetraPack servers. Everything protocol, call and codec related
-lives in a shared Rust core, so both platforms behave the same.
+Terminal, the same way a radio behind a base station does. Everything
+protocol, call and codec related lives in a shared Rust core, so both
+platforms behave the same.
+
+> **The app is meant for private Brew servers. Do not connect it to the
+> TetraPack core directly.** The app speaks the same Brew protocol, but the
+> operators of the TetraPack network do not want app logins there, and an
+> account that transmits from the app may be blocked. Use a brew-server whose
+> operator allows the app.
 
 The original app was written by [ysamouhos](https://github.com/ysamouhos)
 (up to 1.3.0). From 1.4.0 on it was rebuilt and extended in this fork by
@@ -279,6 +285,8 @@ Choose the language, then tap the connection pill at the top and add a
 connection: server URL (e.g. `https://your-host:9000/brew/`), the username and
 password from `[auth.users]` in `brew-server.toml`, your ISSI and your call.
 Add talkgroups (GSSIs) under **Contacts > Groups**.
+
+Do not enter the TetraPack core as the server (see the note at the top).
 
 ## Tests
 

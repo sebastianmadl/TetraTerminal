@@ -7,6 +7,11 @@ import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
 import '../ui/theme.dart';
 
+/// The TetraPack core's operators do not want app logins (2026-12-03).
+const tpcWarning =
+    'For use on private Brew servers. Do not connect to the TetraPack core directly: '
+    'apps are not wanted there, and transmitting may get your account blocked.';
+
 /// Add or edit a connection profile in a sheet (Cancel · Title · Save).
 /// Edits a copy, so Cancel leaves the profile as it was.
 Future<void> editProfile(BuildContext context, TerminalModel m, ConnectionProfile? existing) async {
@@ -51,7 +56,7 @@ Future<void> editProfile(BuildContext context, TerminalModel m, ConnectionProfil
                   Section(children: [
                     FieldRow(label: 'Name', initial: p.label, hint: 'e.g. TMO Austria', onChanged: (v) => p.label = v),
                   ]),
-                  Section(header: 'Server', children: [
+                  Section(header: 'Server', footer: tpcWarning, children: [
                     FieldRow(label: 'URL', initial: p.serverUrl, keyboard: TextInputType.url, hint: 'https://host:9000/brew/', onChanged: (v) => p.serverUrl = v.trim()),
                     FieldRow(label: 'Username', initial: p.username, onChanged: (v) => p.username = v.trim()),
                     FieldRow(label: 'Password', initial: p.password, obscure: true, hint: 'Password', onChanged: (v) => p.password = v),
@@ -61,7 +66,7 @@ Future<void> editProfile(BuildContext context, TerminalModel m, ConnectionProfil
                   Section(
                     footer: p.basestation
                         ? 'Logs in like a FlowStation. Only if the server\'s operator lets this app in as a station.'
-                        : 'Logs in as an app. Works on every Brew server, TetraPack included.',
+                        : 'Logs in as an app. Works on every Brew server.',
                     children: [
                       LabeledSegments<bool>(
                         key: const Key('login-mode'),
