@@ -303,6 +303,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       'server': settings.active.displayName,
       'group': call != null ? _groupName(call.gssi) : (selected?.name ?? (settings.selectedGssi != null ? 'TG ${settings.selectedGssi}' : tr('No talkgroup'))),
       'talker': talker,
+      'talkerName': call == null ? null : contacts.nameBelow(call.talker, sentName: call.talkerName),
       'talkerSince': talker == null ? null : since?.millisecondsSinceEpoch,
       'transmitting': transmitting,
       'emergency': call?.emergency ?? false,

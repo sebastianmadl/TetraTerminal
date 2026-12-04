@@ -143,7 +143,8 @@ struct LockScreenActivityView: View {
   let status: TetraStatus
 
   /// Lock Screen banner: a small header (server + state), the talker or own
-  /// callsign large with the timer, and the group. Always light-on-dark over
+  /// callsign large with the timer, the talker's name small below it, and
+  /// the group. Always light-on-dark over
   /// the frosted tint. No PTT button: a Live Activity button could not key up
   /// reliably, so transmitting stays in the app.
   var body: some View {
@@ -170,6 +171,12 @@ struct LockScreenActivityView: View {
             .foregroundStyle(status.talker == nil ? Color.white : tint)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+          if status.talker != nil, let name = status.talkerName, !name.isEmpty {
+            Text(name)
+              .font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(.white.opacity(0.85))
+              .lineLimit(1)
+          }
           Text(secondLine)
             .font(.system(size: 15, weight: .medium))
             .foregroundStyle(.white.opacity(0.6))

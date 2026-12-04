@@ -9,6 +9,15 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.7.3 (2026-12-04)
+
+- iOS Live Activity on the Lock Screen: the talker's name now stands small
+  below the callsign, as in the call log and Last talkers (own contact, else
+  the name the radio sent, else the first name from RadioID). The Dynamic
+  Island is unchanged. *(not yet verified on a device)*
+- iOS builds (push, release, TestFlight) run on the self-hosted Mac without
+  the Rust build cache, whose saving hung there.
+
 ## 1.7.2 (2026-12-03)
 
 - The connection settings and the README now say that the app is meant for

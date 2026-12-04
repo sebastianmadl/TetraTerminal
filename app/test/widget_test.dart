@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tetra_terminal/model/contacts.dart';
 import 'package:tetra_terminal/model/settings.dart';
 import 'package:tetra_terminal/model/terminal_model.dart';
 import 'package:tetra_terminal/src/rust/api.dart';
@@ -157,6 +158,11 @@ void main() {
     s = m.liveStatus();
     expect(s['group'], 'Vienna', reason: 'a scanned group that is talking wins');
     expect(s['talker'], 'OE1ABC');
+    expect(s['talkerName'], isNull, reason: 'no callsign known, so no name below one');
+    m.contacts.radioIdForTest = {2320972: (callsign: 'OE1ABC', firstName: 'Anna')};
+    expect(m.liveStatus()['talkerName'], isNull, reason: 'the name the radio sent equals the callsign');
+    m.contacts.contacts.add(Contact(2320972, 'Anna Kahlenberg'));
+    expect((m.liveStatus()['talker'], m.liveStatus()['talkerName']), ('OE1ABC', 'Anna Kahlenberg'));
     expect(s['talkerSince'], since.millisecondsSinceEpoch);
     expect(s['emergency'], isTrue);
 

@@ -77,8 +77,8 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 **Made for daily use**
 - Several connection profiles (servers and ISSIs), switched with one tap.
 - Runs in the background: calls come in with the screen locked. On iOS a Live
-  Activity shows group and talker on the Lock Screen and in the Dynamic
-  Island.
+  Activity shows group and talker on the Lock Screen (callsign, name small
+  below it) and in the Dynamic Island.
 - Audio tuned for radio: automatic transmit level, noise suppression, receive
   level control.
 - Connection quality at a glance: four bars next to "Online", like the

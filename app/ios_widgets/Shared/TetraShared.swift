@@ -39,6 +39,8 @@ struct TetraStatus: Codable, Hashable, Sendable {
   /// Standby line: own callsign and ISSI.
   var ownName: String?
   var ownIssi: Int?
+  /// The talker's name, shown small below the callsign on the Lock Screen.
+  var talkerName: String? = nil
 
   /// "OE1XYZ · 2320001", or just the ISSI.
   var ownLine: String {

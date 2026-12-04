@@ -72,7 +72,8 @@ extension TetraStatus {
       lastTalker: a["lastTalker"] as? String,
       lastTalkerAt: date("lastTalkerAt"),
       ownName: a["ownName"] as? String,
-      ownIssi: (a["ownIssi"] as? NSNumber)?.intValue)
+      ownIssi: (a["ownIssi"] as? NSNumber)?.intValue,
+      talkerName: a["talkerName"] as? String)
   }
 }
 

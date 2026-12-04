@@ -44,6 +44,15 @@ void main() {
     expect(book.identity(5), (title: 'ISSI 5', sub: ''));
   });
 
+  test('the name below a callsign, for the Live Activity', () {
+    final book = ContactBook()..radioIdForTest = {2320972: (callsign: 'OE1ABC', firstName: 'Anna'), 2629001: (callsign: 'DL2XY', firstName: '')};
+    expect(book.nameBelow(2320972), 'Anna');
+    expect(book.nameBelow(2320972, sentName: 'Guenter'), 'Guenter');
+    expect(book.nameBelow(2629001), isNull, reason: 'callsign without a name');
+    expect(book.nameBelow(7, sentName: 'Didi'), isNull, reason: 'the name already stands on top');
+    expect(book.nameBelow(5), isNull);
+  });
+
   test('call log: group calls heard with group and duration, missed private calls', () async {
     SharedPreferences.setMockInitialValues({});
     final m = TerminalModel(Settings()..talkgroups = [Talkgroup(91, 'Austria')]);

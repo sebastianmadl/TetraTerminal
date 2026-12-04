@@ -124,6 +124,14 @@ class ContactBook extends ChangeNotifier {
     return name != null ? (title: name, sub: '$issi') : (title: 'ISSI $issi', sub: '');
   }
 
+  /// The name that stands small below a callsign ("Guenter"); null when
+  /// [identity] has no callsign on top or knows no name.
+  String? nameBelow(int issi, {String? sentName}) {
+    final sub = identity(issi, sentName: sentName).sub;
+    final tail = ' · $issi';
+    return sub.endsWith(tail) ? sub.substring(0, sub.length - tail.length) : null;
+  }
+
   // ───────── own contacts ─────────
 
   Future<void> load() async {
