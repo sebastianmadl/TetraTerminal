@@ -303,9 +303,11 @@ class SosSettings extends StatelessWidget {
         builder: (context, m, s, set) => [
           Section(
               header: 'Emergency call',
-              footer: 'Hold the SOS button, or the SOS key of a radio, for 2 seconds: the radio then transmits on the SOS talkgroup without a break until SOS is held for 2 seconds again. '
+              footer: tr(
+                  'Hold the SOS button, or the SOS key of a radio, for {0}: the radio then transmits on the SOS talkgroup without a break until SOS is held for {0} again. '
                   'With an own SOS talkgroup the radio moves there for the emergency call, and back afterwards. '
                   'Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.',
+                  [secs(s.sosPressMs)]),
               children: [
                 Tile(
                   title: 'SOS talkgroup',
@@ -328,7 +330,18 @@ class SosSettings extends StatelessWidget {
                   onChanged: (v) => set(() => s.sosPriority = v),
                 ),
               ]),
-          Section(header: 'Started by', footer: 'With the button hidden, the alarm bar still shows while SOS is active, and holding it for 2 seconds ends the emergency call.', children: [
+          Section(footer: 'How long the SOS button or key must be held to start and to end the emergency call', children: [
+            SliderRow(
+              title: 'Hold time',
+              valueLabel: secs(s.sosPressMs),
+              value: s.sosPressMs / 1000,
+              min: 0.5,
+              max: 5,
+              divisions: 9,
+              onChanged: (v) => set(() => s.sosPressMs = Settings.validSosPress((v * 1000).round())),
+            ),
+          ]),
+          Section(header: 'Started by', footer: tr('With the button hidden, the alarm bar still shows while SOS is active, and holding it for {0} ends the emergency call.', [secs(s.sosPressMs)]), children: [
             SwitchRow(title: 'SOS button on the radio screen', value: s.showSosButton, onChanged: (v) => set(() => s.showSosButton = v)),
             if (defaultTargetPlatform == TargetPlatform.android)
               SwitchRow(
@@ -337,7 +350,7 @@ class SosSettings extends StatelessWidget {
                     ? 'Needs "Use hardware PTT and knob" under Keys and accessories'
                     : s.pocCustom
                         ? (s.pocSosKeyCode == 0 ? 'No key taught yet: Keys and accessories › SOS key: which one' : tr('Key code {0}', [s.pocSosKeyCode]))
-                        : 'The orange key on top: held for 2 seconds it starts the emergency call, and ends it again',
+                        : tr('The orange key on top: held for {0} it starts the emergency call, and ends it again', [secs(s.sosPressMs)]),
                 value: s.sosKeyEnabled,
                 onChanged: (v) => set(() => s.sosKeyEnabled = v),
               ),
@@ -718,8 +731,8 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                 SwitchRow(
                   title: 'SOS key',
                   subtitle: s.pocCustom
-                      ? 'Held for 2 seconds it starts the emergency call, and ends it again'
-                      : 'The orange key on top: held for 2 seconds it starts the emergency call, and ends it again',
+                      ? tr('Held for {0} it starts the emergency call, and ends it again', [secs(s.sosPressMs)])
+                      : tr('The orange key on top: held for {0} it starts the emergency call, and ends it again', [secs(s.sosPressMs)]),
                   value: s.sosKeyEnabled,
                   onChanged: (v) => set(() => s.sosKeyEnabled = v),
                 ),

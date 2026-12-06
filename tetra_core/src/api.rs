@@ -115,6 +115,9 @@ pub enum AppEvent {
     /// Group access: `{"groups":[{"gssi","mode","issis","rx_only","rx_only_issis"}],"managed"?,"listed"?}`,
     /// lists holding only our ISSI (docs/Brew-Extensions.md 12.3).
     GroupAccess { json: String },
+    /// A dispatcher ended our SOS from the server (extension `emergency-clear`).
+    /// Switch the SOS off and answer with `ack_emergency_clear`.
+    EmergencyCleared { issi: u32, by: Option<String> },
     /// Connection quality after every ping: round trip in ms (`None` = no
     /// answer), pings in a row without an answer, and for the voice received
     /// since the last report: jitter in ms, frames, late frames (more than
@@ -182,6 +185,7 @@ fn convert(e: ClientEvent) -> AppEvent {
         ClientEvent::Extensions { offered } => AppEvent::Extensions { offered },
         ClientEvent::Networks { json } => AppEvent::Networks { json },
         ClientEvent::GroupAccess { json } => AppEvent::GroupAccess { json },
+        ClientEvent::EmergencyCleared { issi, by } => AppEvent::EmergencyCleared { issi, by },
         ClientEvent::LinkQuality(q) => {
             AppEvent::LinkQuality { rtt_ms: q.rtt_ms, missed: q.missed, jitter_ms: q.jitter_ms, frames: q.frames, late_frames: q.late, stalls: q.stalls }
         }
@@ -331,6 +335,10 @@ impl TetraClient {
     /// shows the figures.
     pub fn set_fast_probe(&self, fast: bool) {
         self.handle.send(Command::FastProbe(fast));
+    }
+    /// Answer to `EmergencyCleared`: whether an SOS was on and is now off.
+    pub fn ack_emergency_clear(&self, cleared: bool) {
+        self.handle.send(Command::AckEmergencyClear { cleared });
     }
     pub fn shutdown(&self) {
         self.handle.send(Command::Shutdown);

@@ -49,10 +49,12 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 - Talkgroup list with scan. A scanned group is held after the call so PTT
   answers there.
 - Emergency call (SOS) as on a real radio: hold the SOS button for two
-  seconds and the radio transmits without a break, at the emergency priority
+  seconds (0.5 to 5, as set) and the radio transmits without a break, at the emergency priority
   (15, or 12–14 if you choose so), until SOS is held for two seconds again.
   It goes to the selected group or to an SOS talkgroup of your choice. A red
   alarm bar shows it on every tab. All of it is set under **Settings > SOS**.
+  On a server with the `emergency-clear` extension a dispatcher can end the
+  SOS when the user cannot; the app says so and stops transmitting.
 - Call priorities and pre-emption.
 - Who is talking: the callsign from the RadioID.net list, with the name
   (from your contacts or sent by the radio) and the ISSI small below it,
@@ -132,7 +134,7 @@ The pictures are rendered from the app's code with sample data
 | Savox BTH-101 Bluetooth PTT headset (Android: SPP PTT, SCO audio, volume) | ✅ live-tested |
 | Connection profiles (several servers / ISSIs), passwords in the keychain | ✅ in app |
 | Contacts with search across the RadioID.net list, favourites and speed dial (`*1` on the keypad), call log | ✅ in app |
-| Server extensions when offered: `mni` (Multi Network), `group-access` | ✅ in app |
+| Server extensions when offered: `mni` (Multi Network), `group-access`, `emergency-clear` (a dispatcher ends an SOS) | ✅ in app |
 | Radio screen with scan hold, level meter, last talkers, refused PTT in the status card | ✅ in app |
 | Voice codec fix (bit-exact ACELP encoder) and audio chain around the codec, see [below](#voice-codec-and-audio-chain) | ✅ in app |
 | iOS: Live Activity, Dynamic Island, widget, background audio, own microphone capture | ✅ in app |
@@ -328,6 +330,13 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
   SOS sends its `CALL_GROUP_TX` at the chosen priority (15 by default) and
   asks for the floor again whenever it is lost; nothing else is sent, so it
   works with every Brew server.
+  When the server offers `emergency-clear` in `X-Brew-Extensions`, the app
+  takes the offer after `SUB_REGISTER` with an empty
+  `SERVICE_EMERGENCY_CLEAR` (0x2A, `{}`). A dispatcher can then end the SOS:
+  the server sends `{"issi":N,"by":"…"}`, the app switches SOS off, says so
+  in the status card and answers `{"issi":N,"cleared":true}` (`false` when no
+  SOS was on). SOS can be started again by hand right away. Without the
+  offer (TetraPack, older servers) nothing changes.
   The server pre-empts group floors; the client also pre-empts its own
   lower-priority private call for a pre-emptive incoming call, and picks
   which call's audio to play by priority.

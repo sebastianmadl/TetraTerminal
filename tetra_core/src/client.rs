@@ -148,6 +148,10 @@ pub enum ClientEvent {
     Networks { json: String },
     /// `SERVICE_GROUP_ACCESS`: who may use which group, lists reduced to our ISSI.
     GroupAccess { json: String },
+    /// `SERVICE_EMERGENCY_CLEAR` for our ISSI: a dispatcher ended our SOS.
+    /// The app switches its SOS off and answers with
+    /// [`Command::AckEmergencyClear`].
+    EmergencyCleared { issi: u32, by: Option<String> },
     /// Connection quality, after every ping (see [`crate::quality`]).
     LinkQuality(LinkQuality),
 }
@@ -187,6 +191,8 @@ pub enum Command {
     MicPcm(Vec<i16>),
     /// Ping every 2 s instead of every 10 s (the app shows the figures).
     FastProbe(bool),
+    /// Answer to [`ClientEvent::EmergencyCleared`]: whether an SOS was on.
+    AckEmergencyClear { cleared: bool },
     Shutdown,
 }
 
@@ -226,6 +232,8 @@ struct Session {
     /// The server offered `mni` on this connection.
     mni: bool,
     group_access: bool,
+    /// The server offered `emergency-clear` on this connection.
+    emergency_clear: bool,
     pinger: Pinger,
     voice_arrival: VoiceArrival,
     fast_probe: bool,
@@ -257,6 +265,7 @@ impl Session {
             pending_net: HashMap::new(),
             mni: false,
             group_access: false,
+            emergency_clear: false,
             pinger: Pinger::default(),
             voice_arrival: VoiceArrival::default(),
             fast_probe: false,
@@ -307,6 +316,9 @@ impl Session {
         v.push(p::build_subscriber(p::SUB_REGISTER, self.cfg.issi, &[]));
         if self.group_access {
             v.push(p::build_service(p::SERVICE_GROUP_ACCESS, "{}"));
+        }
+        if self.emergency_clear {
+            v.push(p::build_service(p::SERVICE_EMERGENCY_CLEAR, "{}"));
         }
         v.extend(self.affiliation(p::SUB_AFFILIATE, &self.cfg.groups));
         v
@@ -438,6 +450,11 @@ impl Session {
                 self.tx_queue.push(frames);
             }
             Command::FastProbe(on) => self.fast_probe = on,
+            Command::AckEmergencyClear { cleared } => {
+                if self.emergency_clear {
+                    self.out.push(p::build_emergency_clear_ack(self.cfg.issi, cleared));
+                }
+            }
             Command::Shutdown => return false,
         }
         true
@@ -479,6 +496,12 @@ impl Session {
             }
             Message::Service { kind: p::SERVICE_NETWORKS, json } if self.mni => self.emit(ClientEvent::Networks { json: json.clone() }),
             Message::Service { kind: p::SERVICE_GROUP_ACCESS, json } if self.group_access => self.emit(ClientEvent::GroupAccess { json: json.clone() }),
+            Message::Service { kind: p::SERVICE_EMERGENCY_CLEAR, json } if self.emergency_clear => {
+                // Only our own ISSI; anything else (or broken JSON) is dropped.
+                if let Some((issi, by)) = p::parse_emergency_clear(json).filter(|(issi, _)| *issi == self.cfg.issi) {
+                    self.emit(ClientEvent::EmergencyCleared { issi, by });
+                }
+            }
             // The group's network before a GROUP_TX: the GROUP_TX carries that
             // network's GSSI, which is how the app knows the group.
             Message::Service { kind: p::SERVICE_CALL_NETWORK, .. } => {}
@@ -608,6 +631,7 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
             Ok((ws, offered)) => {
                 s.mni = offered.iter().any(|e| e == p::EXT_MNI);
                 s.group_access = offered.iter().any(|e| e == p::EXT_GROUP_ACCESS);
+                s.emergency_clear = offered.iter().any(|e| e == p::EXT_EMERGENCY_CLEAR);
                 s.emit(ClientEvent::Extensions { offered });
                 ws
             }
@@ -786,6 +810,42 @@ mod tests {
             vec![(p::CLASS_SUBSCRIBER, p::SUB_REGISTER), (p::CLASS_SERVICE, p::SERVICE_GROUP_ACCESS), (p::CLASS_SUBSCRIBER, p::SUB_AFFILIATE)]
         );
         assert_eq!(&s.registration()[1][2..], b"{}\0");
+    }
+
+    #[test]
+    fn with_emergency_clear_offered_it_is_taken_after_register_and_only_our_issi_counts() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut s = session(false);
+        s.events = tx;
+        // Not offered: nothing sent, a 0x2A is ignored, no confirmation goes out.
+        s.incoming(&p::build_service(p::SERVICE_EMERGENCY_CLEAR, r#"{"issi":2040001}"#));
+        s.command(Command::AckEmergencyClear { cleared: true });
+        assert!(rx.try_recv().is_err());
+        assert!(s.out.is_empty());
+
+        s.emergency_clear = true;
+        s.group_access = true;
+        assert_eq!(
+            kinds(&s.registration()),
+            vec![
+                (p::CLASS_SUBSCRIBER, p::SUB_REGISTER),
+                (p::CLASS_SERVICE, p::SERVICE_GROUP_ACCESS),
+                (p::CLASS_SERVICE, p::SERVICE_EMERGENCY_CLEAR),
+                (p::CLASS_SUBSCRIBER, p::SUB_AFFILIATE)
+            ]
+        );
+        assert_eq!(s.registration()[2], [0xF4, 0x2A, 0x7B, 0x7D, 0x00]);
+
+        s.incoming(&p::build_service(p::SERVICE_EMERGENCY_CLEAR, r#"{"issi":2040002,"by":"dispatch"}"#));
+        s.incoming(&p::build_service(p::SERVICE_EMERGENCY_CLEAR, "{nope"));
+        assert!(rx.try_recv().is_err(), "another ISSI and broken JSON are dropped");
+        s.incoming(&p::build_service(p::SERVICE_EMERGENCY_CLEAR, r#"{"issi":2040001,"by":"dispatch"}"#));
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::EmergencyCleared { issi: 2040001, by: Some("dispatch".into()) });
+        s.incoming(&p::build_service(p::SERVICE_EMERGENCY_CLEAR, r#"{"issi":2040001,"new":{"x":1}}"#));
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::EmergencyCleared { issi: 2040001, by: None });
+
+        s.command(Command::AckEmergencyClear { cleared: false });
+        assert_eq!(s.out.last().unwrap(), &p::build_emergency_clear_ack(2040001, false));
     }
 
     #[test]

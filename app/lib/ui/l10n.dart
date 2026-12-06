@@ -37,6 +37,12 @@ String tr(String text, [List<Object?> args = const []]) {
   return out;
 }
 
+/// A time in seconds for a text: `2 s`, `0.5 s` (`0,5 s` in German).
+String secs(int ms) {
+  final t = ms % 1000 == 0 ? '${ms ~/ 1000}' : (ms / 1000).toStringAsFixed(1);
+  return '${L.current == 'de' ? t.replaceAll('.', ',') : t} s';
+}
+
 /// A [Text] that shows its text in the current language; can be `const`.
 class Tx extends StatelessWidget {
   const Tx(this.text, {super.key, this.style, this.textAlign, this.maxLines, this.overflow});

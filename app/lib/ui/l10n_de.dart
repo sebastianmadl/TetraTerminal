@@ -195,40 +195,48 @@ const german = <String, String>{
       'Hörer',
   'Speaker':
       'Lautspr.',
-  'SOS. Hold for 2 seconds to start the emergency call':
-      'SOS. 2 Sekunden halten, um den Notruf zu starten',
-  'SOS is active. Hold for 2 seconds to end the emergency call':
-      'SOS ist aktiv. 2 Sekunden halten, um den Notruf zu beenden',
-  'Hold SOS for 2 seconds to start the emergency call':
-      'SOS 2 Sekunden halten, um den Notruf zu starten',
-  'Hold SOS for 2 seconds to end the emergency call':
-      'SOS 2 Sekunden halten, um den Notruf zu beenden',
+  'SOS. Hold for {0} to start the emergency call':
+      'SOS. {0} halten, um den Notruf zu starten',
+  'SOS is active. Hold for {0} to end the emergency call':
+      'SOS ist aktiv. {0} halten, um den Notruf zu beenden',
+  'Hold SOS for {0} to start the emergency call':
+      'SOS {0} halten, um den Notruf zu starten',
+  'Hold SOS for {0} to end the emergency call':
+      'SOS {0} halten, um den Notruf zu beenden',
   'SOS ON': 'SOS\nAN',
   'SOS ACTIVE': 'SOS AKTIV',
+  'Hold time': 'Halten',
+  'How long the SOS button or key must be held to start and to end the emergency call': 'So lange muss der SOS-Knopf oder die SOS-Taste gehalten werden, um den Notruf zu starten und zu beenden',
+  'SOS ended by the dispatcher': 'SOS von der Leitstelle beendet',
+  'SOS ended': 'SOS beendet',
+  'Ended by the dispatcher': 'Von der Leitstelle beendet',
+  'You are no longer transmitting': 'Du sendest nicht mehr',
+  'SOS starts: keep holding': 'SOS startet: weiter halten',
+  'Let go to cancel': 'Loslassen bricht ab',
   'Transmitting on {0} · P{1}': 'Sendet auf {0} · P{1}',
   'Waiting for the channel on {0}': 'Wartet auf den Kanal auf {0}',
   'No connection: transmits as soon as the radio is online': 'Keine Verbindung: sendet, sobald das Funkgerät online ist',
-  'Hold SOS (or this bar) for 2 seconds to end': 'Beenden: SOS oder diesen Balken 2 s halten',
+  'Hold SOS (or this bar) for {0} to end': 'Beenden: SOS oder diesen Balken {0} halten',
   'SOS · You are talking': 'SOS · Du sprichst',
   'SOS · waiting for the channel': 'SOS · wartet auf den Kanal',
   'SOS needs a selected talkgroup': 'SOS braucht eine gewählte Sprechgruppe',
   'SOS is active: the talkgroup cannot be changed': 'SOS ist aktiv: die Sprechgruppe kann nicht gewechselt werden',
   'Started by': 'Auslösen mit',
-  'With the button hidden, the alarm bar still shows while SOS is active, and holding it for 2 seconds ends the emergency call.':
-      'Auch ohne Knopf steht der Alarm-Balken da, solange SOS aktiv ist; 2 Sekunden darauf halten beendet den Notruf.',
+  'With the button hidden, the alarm bar still shows while SOS is active, and holding it for {0} ends the emergency call.':
+      'Auch ohne Knopf steht der Alarm-Balken da, solange SOS aktiv ist; {0} darauf halten beendet den Notruf.',
   'SOS button on the radio screen': 'SOS-Knopf am Funk-Bildschirm',
   'SOS key of the radio': 'SOS-Taste des Funkgeräts',
   'Needs "Use hardware PTT and knob" under Keys and accessories': 'Braucht „Hardware-PTT und Drehknopf verwenden“ unter Tasten und Zubehör',
   'No key taught yet: Keys and accessories › SOS key: which one': 'Noch keine Taste angelernt: Tasten und Zubehör › SOS-Taste: welche',
   'SOS talkgroup': 'Notruf-Gruppe',
   'Selected talkgroup': 'Gewählte Sprechgruppe',
-  'Hold the SOS button, or the SOS key of a radio, for 2 seconds: the radio then transmits on the SOS talkgroup without a break until SOS is held for 2 seconds again. With an own SOS talkgroup the radio moves there for the emergency call, and back afterwards. Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.':
-      'SOS-Knopf oder SOS-Taste des Funkgeräts 2 Sekunden halten: das Funkgerät sendet dann durchgehend auf der Notruf-Gruppe, bis SOS wieder 2 Sekunden gehalten wird. Mit eigener Notruf-Gruppe wechselt das Funkgerät für den Notruf dorthin und danach zurück. Priorität 15 ist der TETRA-Notruf: der Server lässt ihn überall durch und alarmiert die Leitstellen. 12–14 unterbrechen nur niedrigere Rufe.',
+  'Hold the SOS button, or the SOS key of a radio, for {0}: the radio then transmits on the SOS talkgroup without a break until SOS is held for {0} again. With an own SOS talkgroup the radio moves there for the emergency call, and back afterwards. Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.':
+      'SOS-Knopf oder SOS-Taste des Funkgeräts {0} halten: das Funkgerät sendet dann durchgehend auf der Notruf-Gruppe, bis SOS wieder {0} gehalten wird. Mit eigener Notruf-Gruppe wechselt das Funkgerät für den Notruf dorthin und danach zurück. Priorität 15 ist der TETRA-Notruf: der Server lässt ihn überall durch und alarmiert die Leitstellen. 12–14 unterbrechen nur niedrigere Rufe.',
   'SOS priority': 'SOS-Priorität',
   'SOS key': 'SOS-Taste',
-  'Held for 2 seconds it starts the emergency call, and ends it again': '2 Sekunden gehalten startet sie den Notruf und beendet ihn wieder',
-  'The orange key on top: held for 2 seconds it starts the emergency call, and ends it again':
-      'Die orange Taste oben: 2 Sekunden gehalten startet sie den Notruf und beendet ihn wieder',
+  'Held for {0} it starts the emergency call, and ends it again': '{0} gehalten startet sie den Notruf und beendet ihn wieder',
+  'The orange key on top: held for {0} it starts the emergency call, and ends it again':
+      'Die orange Taste oben: {0} gehalten startet sie den Notruf und beendet ihn wieder',
   'SOS key: which one': 'SOS-Taste: welche',
   'New message':
       'Neue Nachricht',

@@ -131,6 +131,9 @@ void main() {
     ('android-sendet', TargetPlatform.android, Brightness.dark, null, 'tx'),
     ('poc-sendet', TargetPlatform.android, Brightness.dark, const Size(320, 533), 'tx'),
     ('poc-halten', TargetPlatform.android, Brightness.dark, const Size(320, 533), 'hold'),
+    ('android-halten', TargetPlatform.android, Brightness.dark, null, 'hold'),
+    ('iphone-fernstopp', TargetPlatform.iOS, Brightness.dark, null, 'cleared'),
+    ('poc-fernstopp', TargetPlatform.android, Brightness.dark, const Size(320, 533), 'cleared'),
   ]) {
     testWidgets(name, (t) async {
       L.current = 'de';
@@ -148,6 +151,14 @@ void main() {
           await t.pump(const Duration(milliseconds: 700));
         });
         m.sosKeyUp();
+      } else if (state == 'cleared') {
+        m.emergencyAckSink = (_) {};
+        m.setSos(true);
+        m.handleEvent(const AppEvent.txGranted(callId: 'sos'));
+        m.handleEvent(const AppEvent.emergencyCleared(issi: 2040001, by: 'dispatch'));
+        m.handleEvent(const AppEvent.txEnded(callId: 'sos', preempted: false));
+        await _shot(t, 'sos-$name', m, const HomeScreen(), b: b, p: p, size: size);
+        await t.pump(const Duration(seconds: 9));
       } else {
         m.setSos(true);
         if (state == 'tx') m.handleEvent(const AppEvent.txGranted(callId: 'sos'));

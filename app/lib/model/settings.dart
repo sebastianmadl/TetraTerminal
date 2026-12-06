@@ -220,6 +220,11 @@ class Settings {
 
   /// Call priority of the SOS transmission (12..15; 15 = emergency call).
   int sosPriority = 15;
+
+  /// How long the SOS button or key is held to switch the emergency mode, in
+  /// ms: 500..5000 in steps of 500.
+  int sosPressMs = 2000;
+  static int validSosPress(Object? v) => v is int ? (v.clamp(500, 5000) / 500).round() * 500 : 2000;
   static const sosPriorities = [12, 13, 14, 15];
 
   /// Microphone trim in dB on top of the built-in level (-12..+12).
@@ -323,7 +328,7 @@ class Settings {
   /// Rotary knob key codes (next / previous talkgroup); 0 = none.
   int knobNextKey = 0;
   int knobPrevKey = 0;
-  /// The radio's SOS key switches the emergency mode (hold for 2 s).
+  /// The radio's SOS key switches the emergency mode (held for [sosPressMs]).
   bool sosKeyEnabled = true;
   /// Android key code of the SOS key in a custom profile; 0 = none.
   int pocSosKeyCode = 0;
@@ -454,6 +459,7 @@ class Settings {
       ..sosKeyEnabled = j['sosKeyEnabled'] ?? true
       ..pocSosKeyCode = j['pocSosKeyCode'] ?? 0
       ..sosPriority = sosPriorities.contains(j['sosPriority']) ? j['sosPriority'] : 15
+      ..sosPressMs = validSosPress(j['sosPressMs'])
       ..showPttButton = j['showPttButton'] ?? true
       ..showSosButton = j['showSosButton'] ?? true
       ..showSpeakerButton = j['showSpeakerButton'] ?? true
@@ -539,6 +545,7 @@ class Settings {
         'sosKeyEnabled': sosKeyEnabled,
         'pocSosKeyCode': pocSosKeyCode,
         'sosPriority': sosPriority,
+        'sosPressMs': sosPressMs,
         'showPttButton': showPttButton,
         'showSosButton': showSosButton,
         'showSpeakerButton': showSpeakerButton,

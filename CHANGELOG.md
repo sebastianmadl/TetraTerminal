@@ -9,6 +9,27 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.8.1 (2026-12-06)
+
+- SOS can be ended by a dispatcher (Brew extension `emergency-clear`,
+  brew-server 26.12.20 / public 1.22.24 and newer): the server sends
+  `SERVICE_EMERGENCY_CLEAR` (0x2A), the app switches SOS off, stops
+  transmitting, shows "SOS ended · Ended by the dispatcher" in the status
+  card, vibrates and confirms to the server. SOS can be started again by
+  hand at once. The extension is only used when the server offers it, so
+  nothing changes on TetraPack and older servers.
+  *(not yet verified on a device)*
+- SOS: the hold time is a setting, 0.5 to 5 seconds (**Settings > SOS**,
+  2 seconds as before unless changed).
+- While the SOS key or button is held, a bar on top of every tab fills over
+  the hold time ("SOS starts: keep holding"), so the key visibly does
+  something before the emergency call comes on. Letting go cancels. On a PoC
+  radio the key also brings the app to the front.
+  *(not yet verified on a device)*
+- Fixed in 1.8.0: on the iPhone the PTT, SOS and loudspeaker buttons had
+  slipped down behind the tab bar, and on Android they stood a little too
+  high above the navigation bar.
+
 ## 1.8.0 (2026-12-06)
 
 - SOS works as on a real radio: hold the SOS button for two seconds and the

@@ -247,6 +247,46 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     pttDenied = null;
   }
 
+  /// A dispatcher ended our SOS from the server (extension
+  /// `emergency-clear`): when, shown over the status card for
+  /// [sosClearedShowTime]. SOS can be started again by hand at once.
+  DateTime? sosClearedAt;
+  Timer? _sosClearedTimer;
+  static const sosClearedShowTime = Duration(seconds: 8);
+
+  void _clearSosCleared() {
+    _sosClearedTimer?.cancel();
+    sosClearedAt = null;
+  }
+
+  /// Test hook: takes the confirmation of a remote SOS stop instead of the core.
+  void Function(bool cleared)? emergencyAckSink;
+
+  /// The server ended our SOS. Switches it off (no re-keying after that),
+  /// tells the user, and confirms to the server whether an SOS was on.
+  void _emergencyCleared() {
+    final was = sosActive;
+    if (was) {
+      // A hold running right now (the user was ending it too) must not
+      // switch SOS on again when its time is up.
+      sosKeyUp();
+      setSos(false);
+      sosClearedAt = DateTime.now();
+      _sosClearedTimer?.cancel();
+      _sosClearedTimer = Timer(sosClearedShowTime, () {
+        sosClearedAt = null;
+        notifyListeners();
+      });
+      HapticFeedback.vibrate();
+    }
+    final sink = emergencyAckSink;
+    if (sink != null) {
+      sink(was);
+    } else {
+      _client?.ackEmergencyClear(cleared: was);
+    }
+  }
+
   PttInput? _pttInput;
   StreamSubscription<PttInputEvent>? _pttSub;
   /// Hardware PTT device status for the UI (null = none configured).
@@ -439,7 +479,13 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         case PocPttKnob(:final step):
           stepTalkgroup(step);
         case PocPttSos(:final pressed):
-          pressed ? sosKeyDown() : sosKeyUp();
+          if (pressed) {
+            // Show the app, so the bar that runs while the key is held is seen.
+            unawaited(PocPtt.toFront());
+            sosKeyDown();
+          } else {
+            sosKeyUp();
+          }
         case PocPttLearned():
       }
     });
@@ -879,6 +925,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         final (groups, listed) = parseGroupAccess(json);
         groupAccess = groups;
         managedGroups = listed;
+      case AppEvent_EmergencyCleared():
+        _emergencyCleared();
       case AppEvent_SubscriberProfiles():
         break;
       case AppEvent_LinkQuality(:final rttMs, :final missed, :final jitterMs, :final frames, :final lateFrames, :final stalls):
@@ -1057,7 +1105,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   // ───────── SOS (emergency mode) ─────────
 
   /// How long the SOS key or button is held to switch the emergency mode.
-  static const sosHold = Duration(seconds: 2);
+  Duration get sosHold => Duration(milliseconds: settings.sosPressMs);
   /// While the channel is not ours, SOS asks for it again this often.
   static const _sosRetry = Duration(seconds: 2);
 
@@ -1116,6 +1164,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       _releaseTimer?.cancel();
       _releaseTimer = null;
       _clearDenied();
+      _clearSosCleared();
       sosActive = true;
       sosSince = DateTime.now();
       HapticFeedback.heavyImpact();
@@ -1426,6 +1475,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _deniedTimer?.cancel();
+    _sosClearedTimer?.cancel();
     _sosHoldTimer?.cancel();
     _sosRetryTimer?.cancel();
     _stopPttInput();

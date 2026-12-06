@@ -447,3 +447,59 @@ async fn unanswered_ping_is_reported() {
     assert_eq!((e.rtt_ms, e.missed), (None, 1));
     h.send(Command::Shutdown);
 }
+
+/// Remote end of an SOS (`emergency-clear`): the offer is taken after
+/// register, the stop reaches the app, the confirmation goes back, and after
+/// a reconnect the offer is taken again.
+#[tokio::test(flavor = "multi_thread")]
+async fn emergency_clear_offer_stop_and_confirmation() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (h, mut ev) = client::spawn(plain_config(l.local_addr().unwrap().port()));
+    let mut ws = accept_terminal_offering(&l, Some("group-access, emergency-clear")).await;
+    wait_for(&mut ev, |e| *e == ClientEvent::Connected).await;
+    assert!(matches!(recv_msg(&mut ws).await, Message::Subscriber { kind: p::SUB_REGISTER, issi: ME, .. }));
+    assert_eq!(json(recv_msg(&mut ws).await, p::SERVICE_GROUP_ACCESS), serde_json::json!({}));
+    assert_eq!(json(recv_msg(&mut ws).await, p::SERVICE_EMERGENCY_CLEAR), serde_json::json!({}));
+    assert!(matches!(recv_msg(&mut ws).await, Message::Subscriber { kind: p::SUB_AFFILIATE, .. }));
+
+    // The SOS: a latched group transmission at priority 15 (byte 26 on the wire).
+    h.send(Command::Ptt { pressed: true, group: None, priority: Some(15) });
+    let Message::CallControl { payload: CallPayload::Group(gt), .. } = recv_msg(&mut ws).await else { panic!() };
+    assert_eq!((gt.source, gt.destination, gt.priority), (ME, TG, 15));
+
+    // Another ISSI's stop is not ours; ours reaches the app with who ended it.
+    send(&mut ws, p::build_service(p::SERVICE_EMERGENCY_CLEAR, &format!(r#"{{"issi":{PEER},"by":"dispatch"}}"#))).await;
+    send(&mut ws, p::build_service(p::SERVICE_EMERGENCY_CLEAR, &format!(r#"{{"issi":{ME},"by":"dispatch"}}"#))).await;
+    let e = wait_for(&mut ev, |e| matches!(e, ClientEvent::EmergencyCleared { .. })).await;
+    assert_eq!(e, ClientEvent::EmergencyCleared { issi: ME, by: Some("dispatch".into()) });
+
+    // What the app does then: PTT off and the confirmation.
+    h.send(Command::Ptt { pressed: false, group: None, priority: None });
+    h.send(Command::AckEmergencyClear { cleared: true });
+    let ack = loop {
+        if let Message::Service { kind: p::SERVICE_EMERGENCY_CLEAR, json } = recv_msg(&mut ws).await {
+            break serde_json::from_str::<serde_json::Value>(&json).unwrap();
+        }
+    };
+    assert_eq!(ack, serde_json::json!({ "issi": ME, "cleared": true }));
+
+    // Link lost: after the reconnect the offer is taken again.
+    drop(ws);
+    let mut ws = accept_terminal_offering(&l, Some("emergency-clear")).await;
+    assert!(matches!(recv_msg(&mut ws).await, Message::Subscriber { kind: p::SUB_REGISTER, .. }));
+    assert_eq!(json(recv_msg(&mut ws).await, p::SERVICE_EMERGENCY_CLEAR), serde_json::json!({}));
+
+    // A server without the offer (TetraPack): nothing is sent, a stray 0x2A is ignored.
+    drop(ws);
+    let mut ws = accept_terminal(&l).await;
+    assert!(matches!(recv_msg(&mut ws).await, Message::Subscriber { kind: p::SUB_REGISTER, .. }));
+    assert!(matches!(recv_msg(&mut ws).await, Message::Subscriber { kind: p::SUB_AFFILIATE, .. }));
+    wait_for(&mut ev, |e| *e == ClientEvent::Connected).await;
+    while ev.try_recv().is_ok() {}
+    send(&mut ws, p::build_service(p::SERVICE_EMERGENCY_CLEAR, &format!(r#"{{"issi":{ME}}}"#))).await;
+    h.send(Command::AckEmergencyClear { cleared: false });
+    h.send(Command::QuerySubscribers(vec![PEER]));
+    assert!(!matches!(recv_msg(&mut ws).await, Message::Service { kind: p::SERVICE_EMERGENCY_CLEAR, .. }));
+    assert!(!std::iter::from_fn(|| ev.try_recv().ok()).any(|e| matches!(e, ClientEvent::EmergencyCleared { .. })));
+    h.send(Command::Shutdown);
+}

@@ -1,4 +1,5 @@
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:tetra_terminal/model/terminal_model.dart';
 import 'package:tetra_terminal/screens/home_screen.dart';
 import 'package:tetra_terminal/screens/settings_screen.dart';
 import 'package:tetra_terminal/src/rust/api.dart';
+import 'package:tetra_terminal/ui/glass.dart';
 import 'package:tetra_terminal/ui/l10n.dart';
 import 'package:tetra_terminal/ui/theme.dart';
 
@@ -258,6 +260,7 @@ void main() {
     expect((d.sosPriority, d.sosKeyEnabled, d.pocSosKeyCode), (15, true, 0));
     d
       ..sosPriority = 12
+      ..sosPressMs = 3500
       ..sosKeyEnabled = false
       ..setPocProfile(PocProfile.customId);
     expect(d.pocSosKeyCode, PocProfile.hyteraP60.sosKey);
@@ -266,10 +269,205 @@ void main() {
     await d.save();
     final l = await Settings.load();
     expect((l.sosPriority, l.sosKeyEnabled, l.pocSosKeyCode), (12, false, 301));
+    expect(l.sosPressMs, 3500);
     expect(l.sosGssi, isNull);
     l.sosGssi = 9;
     await l.save();
     expect((await Settings.load()).sosGssi, 9);
+  });
+
+  testWidgets('iPhone: the PTT button stays above the floating tab bar, with and without the alarm bar', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    t.view.physicalSize = const Size(390, 844) * 2;
+    t.view.devicePixelRatio = 2;
+    t.view.padding = const FakeViewPadding(top: 47 * 2, bottom: 34 * 2);
+    addTearDown(t.view.reset);
+    final (m, _) = _model();
+    await t.pumpWidget(ChangeNotifierProvider.value(
+      value: m,
+      child: MaterialApp(theme: buildTheme(Brightness.dark), home: const HomeScreen()),
+    ));
+    await t.pump(const Duration(milliseconds: 400));
+    final bar = t.getRect(find.byType(GlassTabBar));
+    expect(t.getRect(find.text('PTT')).bottom, lessThan(bar.top));
+    expect(t.getRect(find.byType(SosButton)).bottom, lessThan(bar.top));
+
+    m.setSos(true);
+    await t.pump();
+    expect(find.byKey(const ValueKey('sos-banner')), findsOneWidget);
+    expect(t.getRect(find.byType(SosButton)).bottom, lessThan(bar.top));
+    // The alarm bar takes the status bar inset; the page below starts right under it.
+    expect(t.getRect(find.byKey(const ValueKey('sos-banner'))).top, 0);
+    m.setSos(false);
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+    m.dispose();
+  });
+
+  for (final (name, size) in [('phone', const Size(412, 915)), ('PoC radio', const Size(320, 533))]) {
+    testWidgets('Android $name: the buttons sit right above the navigation bar, with and without the alarm bar', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      t.view.physicalSize = size * 2;
+      t.view.devicePixelRatio = 2;
+      t.view.padding = const FakeViewPadding(top: 24 * 2, bottom: 24 * 2);
+      addTearDown(t.view.reset);
+      final (m, _) = _model();
+      await t.pumpWidget(ChangeNotifierProvider.value(
+        value: m,
+        child: MaterialApp(theme: buildTheme(Brightness.dark), home: const HomeScreen()),
+      ));
+      await t.pump(const Duration(milliseconds: 400));
+      double gap() => t.getRect(find.byType(NavigationBar)).top - t.getRect(find.byType(SosButton)).bottom;
+      expect(gap(), inInclusiveRange(0, 50), reason: 'no system inset is added a second time above the bar');
+      m.setSos(true);
+      await t.pump();
+      expect(gap(), inInclusiveRange(0, 50));
+      m.setSos(false);
+      await t.pump(const Duration(seconds: 3));
+      await t.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+      m.dispose();
+    });
+  }
+
+  testWidgets('PoC radio: while the SOS key is held a bar runs on top, gone when let go, the alarm bar after 2 s', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    t.view.physicalSize = const Size(320, 533) * 2;
+    t.view.devicePixelRatio = 2;
+    t.view.padding = const FakeViewPadding(top: 24 * 2);
+    addTearDown(t.view.reset);
+    L.current = 'de';
+    final (m, _) = _model();
+    await t.pumpWidget(ChangeNotifierProvider.value(
+      value: m,
+      child: MaterialApp(theme: buildTheme(Brightness.dark), home: const HomeScreen()),
+    ));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('sos-arming')), findsNothing);
+
+    m.sosKeyDown();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('sos-arming')), findsOneWidget);
+    expect(find.text('SOS startet: weiter halten'), findsOneWidget);
+    final bar = t.widget<LinearProgressIndicator>(find.descendant(of: find.byKey(const ValueKey('sos-arming')), matching: find.byType(LinearProgressIndicator)));
+    expect(bar.value, closeTo(.5, .05));
+    m.sosKeyUp();
+    await t.pump();
+    expect(find.byKey(const ValueKey('sos-arming')), findsNothing);
+    expect(m.sosActive, isFalse);
+
+    m.sosKeyDown();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 2100));
+    expect(find.byKey(const ValueKey('sos-arming')), findsNothing);
+    expect(find.byKey(const ValueKey('sos-banner')), findsOneWidget);
+    m.sosKeyUp();
+    m.setSos(false);
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+    m.dispose();
+  });
+
+  test('remote stop: SOS goes off, is not keyed again, and the server gets cleared:true', () {
+    fakeAsync((a) {
+      final (m, sent) = _model();
+      final acks = <bool>[];
+      m.emergencyAckSink = acks.add;
+      m.setSos(true);
+      m.handleEvent(const AppEvent.txGranted(callId: 'c1'));
+      expect((m.sosActive, m.transmitting), (true, true));
+      sent.clear();
+
+      m.handleEvent(const AppEvent.emergencyCleared(issi: 2040001, by: 'dispatch'));
+      expect(m.sosActive, isFalse);
+      expect(m.sosClearedAt, isNotNull);
+      expect(sent, [(false, null, null)], reason: 'PTT let go, as on a normal release');
+      expect(acks, [true]);
+
+      // The transmission ends; nothing keys the radio again, not after 300 ms
+      // and not on the two second retry.
+      m.handleEvent(const AppEvent.txEnded(callId: 'c1', preempted: false));
+      a.elapse(const Duration(seconds: 5));
+      expect(sent, [(false, null, null)]);
+      expect(m.sosClearedAt, isNotNull);
+      a.elapse(const Duration(seconds: 4));
+      expect(m.sosClearedAt, isNull, reason: 'the notice goes by itself');
+
+      // No lock: SOS starts again by hand.
+      m.sosKeyDown();
+      a.elapse(m.sosHold);
+      m.sosKeyUp();
+      expect(m.sosActive, isTrue);
+      expect(sent.last, (true, 91, 15));
+      m.dispose();
+    });
+  });
+
+  test('remote stop without an SOS: cleared:false, nothing shown; a hold running at that moment does not switch SOS back on', () {
+    fakeAsync((a) {
+      final (m, sent) = _model();
+      final acks = <bool>[];
+      m.emergencyAckSink = acks.add;
+      m.handleEvent(const AppEvent.emergencyCleared(issi: 2040001));
+      expect(acks, [false]);
+      expect((m.sosActive, m.sosClearedAt), (false, null));
+      expect(sent, isEmpty);
+
+      m.setSos(true);
+      m.sosKeyDown(); // the user is ending it too
+      a.elapse(const Duration(seconds: 1));
+      m.handleEvent(const AppEvent.emergencyCleared(issi: 2040001, by: 'dispatch'));
+      a.elapse(const Duration(seconds: 3));
+      expect(m.sosActive, isFalse);
+      expect(acks, [false, true]);
+      m.dispose();
+    });
+  });
+
+  test('a group call received at priority 15 is an emergency call, 14 is not', () {
+    fakeAsync((a) {
+      final (m, _) = _model();
+      m.handleEvent(const AppEvent.groupTxStarted(gssi: 91, talker: 2040002, talkerName: null, priority: 15, emergency: true, callId: 'e1'));
+      expect(m.groupActivity[91]!.emergency, isTrue);
+      m.handleEvent(const AppEvent.groupTxEnded(gssi: 91, callId: 'e1', cause: 0));
+      m.handleEvent(const AppEvent.groupTxStarted(gssi: 91, talker: 2040002, talkerName: null, priority: 14, emergency: false, callId: 'e2'));
+      expect(m.groupActivity[91]!.emergency, isFalse);
+      m.dispose();
+    });
+  });
+
+  test('the hold time is a setting: 0.5 to 5 s, kept over a restart', () {
+    fakeAsync((a) {
+      final (m, sent) = _model();
+      m.settings.sosPressMs = 500;
+      m.sosKeyDown();
+      a.elapse(const Duration(milliseconds: 400));
+      expect(m.sosActive, isFalse);
+      a.elapse(const Duration(milliseconds: 150));
+      expect(m.sosActive, isTrue);
+      m.sosKeyUp();
+      m.settings.sosPressMs = 5000;
+      m.sosKeyDown();
+      a.elapse(const Duration(milliseconds: 4900));
+      expect(m.sosActive, isTrue);
+      a.elapse(const Duration(milliseconds: 200));
+      expect(m.sosActive, isFalse);
+      m.sosKeyUp();
+      expect(sent, isNotEmpty);
+      m.dispose();
+    });
+    expect(Settings().sosPressMs, 2000);
+    expect(Settings.validSosPress(100), 500);
+    expect(Settings.validSosPress(99999), 5000);
+    expect(Settings.validSosPress(1700), 1500);
+    expect(Settings.validSosPress('x'), 2000);
+    L.current = 'de';
+    expect(secs(500), '0,5 s');
+    L.current = 'en';
+    expect((secs(500), secs(2000)), ('0.5 s', '2 s'));
   });
 
   testWidgets('the alarm bar and the status card show SOS while it is active', (t) async {
@@ -317,6 +515,19 @@ void main() {
     expect(find.byKey(const ValueKey('sos-banner')), findsNothing);
     m.handleEvent(const AppEvent.txEnded(callId: 's', preempted: false));
     await t.pump(const Duration(seconds: 3));
+
+    // Ended from the server: the bar goes, the card says so for a few seconds.
+    m.emergencyAckSink = (_) {};
+    m.setSos(true);
+    await t.pump();
+    expect(find.byKey(const ValueKey('sos-banner')), findsOneWidget);
+    m.handleEvent(const AppEvent.emergencyCleared(issi: 2040001, by: 'dispatch'));
+    await t.pump();
+    expect(find.byKey(const ValueKey('sos-banner')), findsNothing);
+    expect(find.byKey(const ValueKey('sos-cleared')), findsOneWidget);
+    expect(find.text('Von der Leitstelle beendet'), findsOneWidget);
+    await t.pump(const Duration(seconds: 9));
+    expect(find.byKey(const ValueKey('sos-cleared')), findsNothing);
     await t.pumpWidget(const SizedBox());
     m.dispose();
   });

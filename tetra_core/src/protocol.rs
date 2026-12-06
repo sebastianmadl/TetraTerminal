@@ -61,6 +61,26 @@ pub const EXT_MNI: &str = "mni";
 pub const SERVICE_GROUP_ACCESS: u8 = 0x1F;
 pub const EXT_GROUP_ACCESS: &str = "group-access";
 
+/// Remote end of an emergency call (brew-server extension `emergency-clear`,
+/// docs/Brew-Extensions.md 12.4). The terminal takes the offer with an empty
+/// `{}` after `SUB_REGISTER`; the server then sends `{"issi":N,"by":"…"}` when
+/// a dispatcher ends the SOS of that ISSI, and the terminal answers
+/// `{"issi":N,"cleared":true|false}` (false: no SOS was on).
+pub const SERVICE_EMERGENCY_CLEAR: u8 = 0x2A;
+pub const EXT_EMERGENCY_CLEAR: &str = "emergency-clear";
+
+/// The ISSI and the optional `by` of a `SERVICE_EMERGENCY_CLEAR` from the
+/// server. Unknown fields are ignored; `None` for anything else.
+pub fn parse_emergency_clear(json: &str) -> Option<(u32, Option<String>)> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let issi = u32::try_from(v.get("issi")?.as_u64()?).ok()?;
+    Some((issi, v.get("by").and_then(|b| b.as_str()).map(str::to_owned)))
+}
+
+pub fn build_emergency_clear_ack(issi: u32, cleared: bool) -> Vec<u8> {
+    build_service(SERVICE_EMERGENCY_CLEAR, &serde_json::json!({ "issi": issi, "cleared": cleared }).to_string())
+}
+
 /// Disconnect causes, ETSI EN 300 392-2 clause 14.8.18 (subset used here).
 pub mod cause {
     pub const NOT_DEFINED: u8 = 0;
@@ -556,5 +576,22 @@ mod tests {
         // "OE1GKS" packed LSB first, 42 bits.
         let f = [0x01, 42, 0xcf, 0x62, 0xec, 0xb8, 0x9c, 0x02];
         assert_eq!(decode_mnemonic(&f).as_deref(), Some("OE1GKS"));
+    }
+
+    #[test]
+    fn emergency_clear_wire_format() {
+        assert_eq!(build_service(SERVICE_EMERGENCY_CLEAR, "{}"), [0xF4, 0x2A, 0x7B, 0x7D, 0x00]);
+        let ack = build_emergency_clear_ack(2320997, true);
+        assert_eq!(&ack[..2], [0xF4, 0x2A]);
+        assert_eq!(ack.last(), Some(&0));
+        assert_eq!(serde_json::from_slice::<serde_json::Value>(&ack[2..ack.len() - 1]).unwrap(), serde_json::json!({"issi":2320997,"cleared":true}));
+        let stop = [&[0xF4, 0x2A][..], br#"{"issi":2320997,"by":"dispatch"}"#, &[0]].concat();
+        let Message::Service { kind: SERVICE_EMERGENCY_CLEAR, json } = parse(&stop).unwrap() else { panic!() };
+        assert_eq!(parse_emergency_clear(&json), Some((2320997, Some("dispatch".into()))));
+        assert_eq!(parse_emergency_clear(r#"{"issi":7,"extra":[1]}"#), Some((7, None)));
+        assert_eq!(parse_emergency_clear("{}"), None);
+        assert_eq!(parse_emergency_clear(r#"{"issi":"7"}"#), None);
+        assert_eq!(parse_emergency_clear(r#"{"issi":99999999999}"#), None);
+        assert_eq!(parse_emergency_clear("{broken"), None);
     }
 }
