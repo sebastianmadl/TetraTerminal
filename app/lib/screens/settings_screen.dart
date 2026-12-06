@@ -265,6 +265,18 @@ class RadioSettings extends StatelessWidget {
                 onChanged: (v) => set(() => s.allowPreemption = v)),
           ]),
           Section(
+              header: 'SOS (emergency call)',
+              footer: 'Hold the SOS button, or the SOS key of a radio, for 2 seconds: the radio then transmits on the selected talkgroup without a break until SOS is held for 2 seconds again. '
+                  'Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.',
+              children: [
+                LabeledSegments<int>(
+                  label: 'SOS priority',
+                  items: {for (final p in Settings.sosPriorities) p: 'P$p'},
+                  value: s.sosPriority,
+                  onChanged: (v) => set(() => s.sosPriority = v),
+                ),
+              ]),
+          Section(
               header: 'Scan',
               footer: 'After a call on a scanned group the radio stays there this long, and PTT answers on that group. Which groups are scanned is set under Contacts › Groups.',
               children: [
@@ -651,6 +663,20 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                     onTap: () => _teachKey(m, 'Knob: previous talkgroup', (c) => s.knobPrevKey = c),
                   ),
                 ],
+                SwitchRow(
+                  title: 'SOS key',
+                  subtitle: s.pocCustom
+                      ? 'Held for 2 seconds it starts the emergency call, and ends it again'
+                      : 'The orange key on top: held for 2 seconds it starts the emergency call, and ends it again',
+                  value: s.sosKeyEnabled,
+                  onChanged: (v) => set(() => s.sosKeyEnabled = v),
+                ),
+                if (s.pocCustom && s.sosKeyEnabled)
+                  Tile(
+                    title: 'SOS key: which one',
+                    subtitle: _keyLabel(s.pocSosKeyCode),
+                    onTap: () => _teachKey(m, 'SOS key', (c) => s.pocSosKeyCode = c),
+                  ),
                 SwitchRow(
                   title: 'Announce talkgroup',
                   subtitle: 'Speaks the group name when you turn the knob, in the device language',

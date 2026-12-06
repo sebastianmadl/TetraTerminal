@@ -167,7 +167,7 @@ async fn full_terminal_session() {
     wait_for(&mut ev, |e| matches!(e, ClientEvent::Call(CallEvent::GroupTxEnded { .. }))).await;
 
     // ── Our PTT: GROUP_TX, voice frames, GROUP_IDLE ──
-    h.send(Command::Ptt { pressed: true, group: None, emergency: false });
+    h.send(Command::Ptt { pressed: true, group: None, priority: None });
     let Message::CallControl { state: p::CALL_GROUP_TX, id: my, payload: CallPayload::Group(g) } = recv_msg(&mut ws).await else { panic!() };
     assert_eq!((g.source, g.destination, g.mnemonic.as_deref()), (ME, TG, Some("SV1TEST")));
     // Three frames: the pacer holds that many before the first goes out.
@@ -176,7 +176,7 @@ async fn full_terminal_session() {
         let Message::Frame { kind, id, data, .. } = recv_msg(&mut ws).await else { panic!() };
         assert_eq!((kind, id, data.len()), (p::FRAME_TRAFFIC_CHANNEL, my, 36));
     }
-    h.send(Command::Ptt { pressed: false, group: None, emergency: false });
+    h.send(Command::Ptt { pressed: false, group: None, priority: None });
     // The end of speech is followed by silent tail frames, then GROUP_IDLE.
     let mut tail = 0;
     loop {
@@ -299,7 +299,7 @@ async fn multi_network_when_the_server_offers_mni() {
     wait_for(&mut ev, |e| matches!(e, ClientEvent::Networks { json } if json.contains("\"TP\""))).await;
 
     // Talking on the linked network's group: its network before the GROUP_TX.
-    h.send(Command::Ptt { pressed: true, group: Some(2324), emergency: false });
+    h.send(Command::Ptt { pressed: true, group: Some(2324), priority: None });
     let v = json(recv_msg(&mut ws).await, p::SERVICE_CALL_NETWORK);
     assert_eq!(v["group"], serde_json::json!({ "gssi": 2324, "mcc": 901, "mnc": 1638 }));
     let Message::CallControl { state: p::CALL_GROUP_TX, id, payload: CallPayload::Group(g) } = recv_msg(&mut ws).await else { panic!() };
@@ -307,7 +307,7 @@ async fn multi_network_when_the_server_offers_mni() {
     assert_eq!(v["uuid"].as_str(), Some(id.to_string().as_str()));
 
     // A group of the home network carries no note.
-    h.send(Command::Ptt { pressed: false, group: None, emergency: false });
+    h.send(Command::Ptt { pressed: false, group: None, priority: None });
     h.send(Command::Shutdown);
 }
 

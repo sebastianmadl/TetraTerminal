@@ -48,7 +48,11 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
   headset key or the hardware PTT key of a PoC radio.
 - Talkgroup list with scan. A scanned group is held after the call so PTT
   answers there.
-- Emergency call (SOS), call priorities and pre-emption.
+- Emergency call (SOS) as on a real radio: hold the SOS button for two
+  seconds and the radio transmits on the selected group without a break, at
+  the emergency priority (15, or 12–14 if you choose so), until SOS is held
+  for two seconds again. A red alarm bar shows it on every tab.
+- Call priorities and pre-emption.
 - Who is talking: the callsign from the RadioID.net list, with the name
   (from your contacts or sent by the radio) and the ISSI small below it,
   and the last talkers on the radio screen.
@@ -103,7 +107,9 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 On a PoC radio the app uses the hardware PTT key, the channel knob (it
 announces the chosen group) and the status LED, and the layout fits the small
 display. The Hytera P60 works without teaching keys, and a speaker
-microphone plugged into it is used for transmitting.
+microphone plugged into it is used for transmitting. Its orange key on top is
+the SOS key (hold for two seconds); on other radios any key can be taught as
+the SOS key under **Settings > Keys and accessories**.
 
 The pictures are rendered from the app's code with sample data
 (`flutter test test_screenshots --update-goldens`).
@@ -318,6 +324,9 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
   `SIMPLEX_GRANTED` as "peer talking".
 * **Priority**: ETSI 4-bit call priority. 12–14 are pre-emptive, 15 is
   emergency. Higher number wins (brew-server's `higher_priority_number_wins`).
+  SOS sends its `CALL_GROUP_TX` at the chosen priority (15 by default) and
+  asks for the floor again whenever it is lost; nothing else is sent, so it
+  works with every Brew server.
   The server pre-empts group floors; the client also pre-empts its own
   lower-priority private call for a pre-emptive incoming call, and picks
   which call's audio to play by priority.

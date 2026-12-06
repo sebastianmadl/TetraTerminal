@@ -195,10 +195,33 @@ const german = <String, String>{
       'Hörer',
   'Speaker':
       'Lautspr.',
-  'Emergency. Long press to talk with emergency priority':
-      'Notruf. Lang drücken, um mit Notruf-Priorität zu sprechen',
-  'Hold the SOS button to talk with emergency priority':
-      'SOS-Knopf halten, um mit Notruf-Priorität zu sprechen',
+  'SOS. Hold for 2 seconds to start the emergency call':
+      'SOS. 2 Sekunden halten, um den Notruf zu starten',
+  'SOS is active. Hold for 2 seconds to end the emergency call':
+      'SOS ist aktiv. 2 Sekunden halten, um den Notruf zu beenden',
+  'Hold SOS for 2 seconds to start the emergency call':
+      'SOS 2 Sekunden halten, um den Notruf zu starten',
+  'Hold SOS for 2 seconds to end the emergency call':
+      'SOS 2 Sekunden halten, um den Notruf zu beenden',
+  'SOS ON': 'SOS\nAN',
+  'SOS ACTIVE': 'SOS AKTIV',
+  'Transmitting on {0} · P{1}': 'Sendet auf {0} · P{1}',
+  'Waiting for the channel on {0}': 'Wartet auf den Kanal auf {0}',
+  'No connection: transmits as soon as the radio is online': 'Keine Verbindung: sendet, sobald das Funkgerät online ist',
+  'Hold SOS (or this bar) for 2 seconds to end': 'Beenden: SOS oder diesen Balken 2 s halten',
+  'SOS · You are talking': 'SOS · Du sprichst',
+  'SOS · waiting for the channel': 'SOS · wartet auf den Kanal',
+  'SOS needs a selected talkgroup': 'SOS braucht eine gewählte Sprechgruppe',
+  'SOS is active: the talkgroup cannot be changed': 'SOS ist aktiv: die Sprechgruppe kann nicht gewechselt werden',
+  'SOS (emergency call)': 'SOS (Notruf)',
+  'Hold the SOS button, or the SOS key of a radio, for 2 seconds: the radio then transmits on the selected talkgroup without a break until SOS is held for 2 seconds again. Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.':
+      'SOS-Knopf oder SOS-Taste des Funkgeräts 2 Sekunden halten: das Funkgerät sendet dann durchgehend auf der gewählten Sprechgruppe, bis SOS wieder 2 Sekunden gehalten wird. Priorität 15 ist der TETRA-Notruf: der Server lässt ihn überall durch und alarmiert die Leitstellen. 12–14 unterbrechen nur niedrigere Rufe.',
+  'SOS priority': 'SOS-Priorität',
+  'SOS key': 'SOS-Taste',
+  'Held for 2 seconds it starts the emergency call, and ends it again': '2 Sekunden gehalten startet sie den Notruf und beendet ihn wieder',
+  'The orange key on top: held for 2 seconds it starts the emergency call, and ends it again':
+      'Die orange Taste oben: 2 Sekunden gehalten startet sie den Notruf und beendet ihn wieder',
+  'SOS key: which one': 'SOS-Taste: welche',
   'New message':
       'Neue Nachricht',
   'Open':

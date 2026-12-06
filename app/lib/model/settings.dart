@@ -212,6 +212,10 @@ class Settings {
   int defaultPriority = 1;
   bool allowPreemption = true;
 
+  /// Call priority of the SOS transmission (12..15; 15 = emergency call).
+  int sosPriority = 15;
+  static const sosPriorities = [12, 13, 14, 15];
+
   /// Microphone trim in dB on top of the built-in level (-12..+12).
   double micGainDb = 0;
   /// Microphone level: automatic, or manual with [micGainDb] alone.
@@ -300,6 +304,7 @@ class Settings {
       pocPttDownAction = from.pttDownAction;
       knobNextKey = from.knobNextKey;
       knobPrevKey = from.knobPrevKey;
+      pocSosKeyCode = from.sosKey;
     }
     pocProfile = id;
   }
@@ -312,6 +317,10 @@ class Settings {
   /// Rotary knob key codes (next / previous talkgroup); 0 = none.
   int knobNextKey = 0;
   int knobPrevKey = 0;
+  /// The radio's SOS key switches the emergency mode (hold for 2 s).
+  bool sosKeyEnabled = true;
+  /// Android key code of the SOS key in a custom profile; 0 = none.
+  int pocSosKeyCode = 0;
   /// Android: the on-screen PTT button (off on radios with a hardware PTT).
   bool showPttButton = true;
   /// The round SOS and loudspeaker buttons next to the PTT.
@@ -436,6 +445,9 @@ class Settings {
       ..pocPttWake = j['pocPttWake'] ?? false
       ..knobNextKey = j['knobNextKey'] ?? 0
       ..knobPrevKey = j['knobPrevKey'] ?? 0
+      ..sosKeyEnabled = j['sosKeyEnabled'] ?? true
+      ..pocSosKeyCode = j['pocSosKeyCode'] ?? 0
+      ..sosPriority = sosPriorities.contains(j['sosPriority']) ? j['sosPriority'] : 15
       ..showPttButton = j['showPttButton'] ?? true
       ..showSosButton = j['showSosButton'] ?? true
       ..showSpeakerButton = j['showSpeakerButton'] ?? true
@@ -518,6 +530,9 @@ class Settings {
         'pocPttWake': pocPttWake,
         'knobNextKey': knobNextKey,
         'knobPrevKey': knobPrevKey,
+        'sosKeyEnabled': sosKeyEnabled,
+        'pocSosKeyCode': pocSosKeyCode,
+        'sosPriority': sosPriority,
         'showPttButton': showPttButton,
         'showSosButton': showSosButton,
         'showSpeakerButton': showSpeakerButton,
@@ -529,7 +544,7 @@ class Settings {
 
 /// A PoC radio whose keys are known, for the hardware PTT settings.
 class PocProfile {
-  const PocProfile(this.id, this.name, {required this.pttKey, this.pttDownAction = '', required this.knobNextKey, required this.knobPrevKey});
+  const PocProfile(this.id, this.name, {required this.pttKey, this.pttDownAction = '', required this.knobNextKey, required this.knobPrevKey, this.sosKey = 0});
   final String id;
   final String name;
   /// Android key code of the PTT key.
@@ -539,9 +554,11 @@ class PocProfile {
   /// Key codes of the channel knob, one per direction.
   final int knobNextKey;
   final int knobPrevKey;
+  /// Android key code of the SOS (emergency) key; 0 = the radio has none.
+  final int sosKey;
 
   static const customId = 'custom';
-  static const hyteraP60 = PocProfile('hytera-p60', 'Hytera P60', pttKey: 142, knobNextKey: 292, knobPrevKey: 293);
+  static const hyteraP60 = PocProfile('hytera-p60', 'Hytera P60', pttKey: 142, knobNextKey: 292, knobPrevKey: 293, sosKey: 132);
   static const all = [hyteraP60];
 
   static PocProfile? byId(String id) {

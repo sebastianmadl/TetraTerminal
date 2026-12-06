@@ -17,6 +17,13 @@ object PocPttHub {
     /** Key codes a rotary knob sends per detent (next / previous talkgroup); 0 = none. */
     @Volatile var knobNextKey: Int = 0
     @Volatile var knobPrevKey: Int = 0
+    /**
+     * Android key code of the SOS (emergency) key; 0 = the firmware's own code
+     * on radios that report their keys as broadcasts ([FIRMWARE_SOS_KEYS]).
+     */
+    @Volatile var sosKey: Int = 0
+    /** Whether the SOS key is used at all. */
+    @Volatile var sosEnabled: Boolean = true
     /** True while the settings screen waits for "press your PTT key now". */
     @Volatile var learning: Boolean = false
     @Volatile var enabled: Boolean = false
@@ -52,6 +59,10 @@ object PocPttHub {
             if (down) send(mapOf("type" to "knob", "step" to if (code == knobNextKey) 1 else -1))
             return true
         }
+        if (sosEnabled && sosKey != 0 && code == sosKey) {
+            if (down && !repeat) setSos(true) else if (up) setSos(false)
+            return true
+        }
         if (code != keyCode) return false
         if (down && !repeat) setPressed(true, "key") else if (up) setPressed(false, "key")
         return true
@@ -66,6 +77,10 @@ object PocPttHub {
         if (!learning && enabled) {
             if (keyCode == 0 && code == FIRMWARE_PTT_KEY) {
                 setPressed(down, "key")
+                return
+            }
+            if (sosEnabled && sosKey == 0 && code in FIRMWARE_SOS_KEYS) {
+                setSos(down)
                 return
             }
             if (knobNextKey == 0 && knobPrevKey == 0 && (code in KNOB_NEXT_CODES || code in KNOB_PREV_CODES)) {
@@ -89,6 +104,23 @@ object PocPttHub {
     private const val FIRMWARE_PTT_KEY = 142
     val KNOB_NEXT_CODES = setOf(166, 292)
     val KNOB_PREV_CODES = setOf(167, 293)
+    // The orange top button (132; 285 on the PDC550), which the firmware's own
+    // PoC app uses as its SOS key.
+    val FIRMWARE_SOS_KEYS = setOf(132, 285)
+
+    private var sosPressed = false
+
+    /**
+     * SOS key down / up. Only the transitions are reported: how long the key
+     * has to be held is decided on the Dart side.
+     */
+    fun setSos(down: Boolean) {
+        main.post {
+            if (down == sosPressed) return@post
+            sosPressed = down
+            emit?.invoke(mapOf("type" to "sos", "pressed" to down))
+        }
+    }
 
     /** Press/release from any source; repeated presses are dropped. */
     fun setPressed(down: Boolean, source: String) {
@@ -101,7 +133,10 @@ object PocPttHub {
     }
 
     /** A source went away mid-press: let go so we never stay keyed. */
-    fun releaseIfPressed(source: String) = setPressed(false, source)
+    fun releaseIfPressed(source: String) {
+        setPressed(false, source)
+        setSos(false)
+    }
 
     private fun send(m: Map<String, Any?>) = main.post { emit?.invoke(m) }
 

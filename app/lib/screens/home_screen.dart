@@ -179,7 +179,13 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Scaffold(
       // iOS: content runs beneath the floating glass tab bar.
       extendBody: isApple(context),
-      body: IndexedStack(index: tab, children: [
+      body: Column(children: [
+        if (m.sosActive) const SosBanner(),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: m.sosActive,
+            child: IndexedStack(index: tab, children: [
         TalkgroupsScreen(onManageGroups: () {
           setState(() => _tab = 2);
           _contacts.currentState?.showGroups();
@@ -191,6 +197,9 @@ class _HomeScreenState extends State<HomeScreen> {
         }),
         const MessagesScreen(),
         const SettingsScreen(),
+            ]),
+          ),
+        ),
       ]),
       bottomNavigationBar: isApple(context)
           ? GlassTabBar(
@@ -345,6 +354,13 @@ class NowCard extends StatelessWidget {
     final emergency = heard?.emergency == true;
 
     final (Color bg, Color fg, String status, DateTime? since, IconData icon) = switch (()) {
+      _ when m.sosActive => (
+          Tokens.emergency,
+          Colors.white,
+          tr(m.transmitting ? 'SOS · You are talking' : 'SOS · waiting for the channel'),
+          m.transmitting ? m.myTxSince : null,
+          CupertinoIcons.exclamationmark_triangle_fill,
+        ),
       _ when m.transmitting => (Tokens.talk, Colors.white, tr('You are talking'), m.myTxSince, CupertinoIcons.mic_fill),
       _ when heard != null => (
           emergency ? Tokens.emergency : scheme.primary,
@@ -549,7 +565,7 @@ class _PttButtonState extends State<PttButton> {
         ),
       ),
       const Spacer(),
-      SizedBox(width: slim ? 44 : 64, child: m.settings.showSosButton ? _SosButton(enabled: online, size: slim ? 40 : 56) : null),
+      SizedBox(width: slim ? 44 : 64, child: m.settings.showSosButton || m.sosActive ? SosButton(size: slim ? 40 : 56) : null),
     ]);
   }
 }
@@ -602,34 +618,132 @@ class SpeakerButton extends StatelessWidget {
   }
 }
 
-class _SosButton extends StatelessWidget {
-  const _SosButton({required this.enabled, this.size = 56});
-  final bool enabled;
+/// The round SOS button: held for two seconds it switches the emergency mode
+/// on, and held again off. A ring fills while it is held; the radio's own SOS
+/// key drives the same ring.
+class SosButton extends StatelessWidget {
+  const SosButton({super.key, this.size = 56});
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final m = context.read<TerminalModel>();
+    final m = context.watch<TerminalModel>();
+    final active = m.sosActive;
+    final holding = m.sosHoldSince;
     return Semantics(
       button: true,
-      label: tr('Emergency. Long press to talk with emergency priority'),
-      child: GestureDetector(
-        onLongPressStart: enabled
-            ? (_) {
-                Haptics.warn();
-                m.pttDown(emergency: true);
-              }
-            : null,
-        onLongPressEnd: enabled ? (_) => m.pttUp() : null,
-        onTap: enabled
-            ? () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Tx('Hold the SOS button to talk with emergency priority')))
-            : null,
-        child: Container(
+      toggled: active,
+      label: tr(active ? 'SOS is active. Hold for 2 seconds to end the emergency call' : 'SOS. Hold for 2 seconds to start the emergency call'),
+      child: Listener(
+        onPointerDown: (_) {
+          Haptics.warn();
+          m.sosKeyDown();
+        },
+        onPointerUp: (_) {
+          // Let go too early: say how it works.
+          if (m.sosHoldSince != null) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(content: Tx(active ? 'Hold SOS for 2 seconds to end the emergency call' : 'Hold SOS for 2 seconds to start the emergency call')));
+          }
+          m.sosKeyUp();
+        },
+        onPointerCancel: (_) => m.sosKeyUp(),
+        child: SizedBox(
           width: size,
           height: size,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: enabled ? Tokens.emergency : Theme.of(context).colorScheme.surfaceContainerHigh, boxShadow: _floatShadow),
-          alignment: Alignment.center,
-          child: Tx('SOS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size < 56 ? 12 : 15, letterSpacing: .5)),
+          child: Stack(fit: StackFit.expand, children: [
+            Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Tokens.emergency,
+                border: active ? Border.all(color: Colors.white, width: 3) : null,
+                boxShadow: _floatShadow,
+              ),
+              alignment: Alignment.center,
+              child: Tx(active ? 'SOS ON' : 'SOS',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: active ? (size < 56 ? 9 : 11) : (size < 56 ? 12 : 15), letterSpacing: .5, height: 1)),
+            ),
+            if (holding != null)
+              TweenAnimationBuilder<double>(
+                key: ValueKey(holding),
+                tween: Tween(begin: 0, end: 1),
+                duration: TerminalModel.sosHold,
+                builder: (_, v, __) => CircularProgressIndicator(value: v, strokeWidth: 4, color: Colors.white, backgroundColor: Colors.white24),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The alarm across the top of every tab while the emergency mode is on:
+/// red, blinking, with the group, the priority and the time it has been
+/// running. Held for two seconds it ends the emergency call, like the SOS key.
+class SosBanner extends StatefulWidget {
+  const SosBanner({super.key});
+
+  @override
+  State<SosBanner> createState() => _SosBannerState();
+}
+
+class _SosBannerState extends State<SosBanner> with SingleTickerProviderStateMixin {
+  late final AnimationController _blink = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.watch<TerminalModel>();
+    final g = m.settings.selectedGssi;
+    final group = m.settings.talkgroups.where((t) => t.gssi == g).firstOrNull?.name ?? 'TG $g';
+    final state = m.transmitting
+        ? tr('Transmitting on {0} · P{1}', [group, m.settings.sosPriority])
+        : tr(m.link == LinkState.online ? 'Waiting for the channel on {0}' : 'No connection: transmits as soon as the radio is online', [group]);
+    final holding = m.sosHoldSince;
+    const fg = Colors.white;
+    return Semantics(
+      liveRegion: true,
+      label: tr('SOS ACTIVE'),
+      child: Listener(
+        onPointerDown: (_) => m.sosKeyDown(),
+        onPointerUp: (_) => m.sosKeyUp(),
+        onPointerCancel: (_) => m.sosKeyUp(),
+        child: AnimatedBuilder(
+          animation: _blink,
+          builder: (context, child) => Container(
+            key: const ValueKey('sos-banner'),
+            width: double.infinity,
+            color: Color.lerp(Tokens.emergency, const Color(0xFF7A000C), _blink.value),
+            padding: EdgeInsets.fromLTRB(Tokens.gutter, MediaQuery.paddingOf(context).top + 8, Tokens.gutter, 10),
+            child: child,
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const Icon(CupertinoIcons.exclamationmark_triangle_fill, color: fg, size: 26),
+              const SizedBox(width: 10),
+              Expanded(child: Tx('SOS ACTIVE', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: fg, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1))),
+              if (m.sosSince != null) Elapsed(m.sosSince!, style: const TextStyle(color: fg, fontSize: 20, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+            ]),
+            const SizedBox(height: 2),
+            Text(state, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            if (holding != null)
+              TweenAnimationBuilder<double>(
+                key: ValueKey(holding),
+                tween: Tween(begin: 0, end: 1),
+                duration: TerminalModel.sosHold,
+                builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 4, color: fg, backgroundColor: Colors.white24),
+              )
+            else
+              Tx('Hold SOS (or this bar) for 2 seconds to end', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg.withValues(alpha: .85), fontSize: 12)),
+          ]),
         ),
       ),
     );

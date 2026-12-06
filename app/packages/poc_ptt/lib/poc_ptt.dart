@@ -18,6 +18,12 @@ class PocPttKnob extends PocPttEvent {
   final int step;
 }
 
+/// The SOS (emergency) key went down or up.
+class PocPttSos extends PocPttEvent {
+  PocPttSos(this.pressed);
+  final bool pressed;
+}
+
 /// The key pressed while [PocPtt.learn] was on.
 class PocPttLearned extends PocPttEvent {
   PocPttLearned(this.keyCode);
@@ -57,6 +63,7 @@ class PocPtt {
           return switch (m['type']) {
             'learned' => PocPttLearned(m['keyCode'] as int),
             'knob' => PocPttKnob(m['step'] as int),
+            'sos' => PocPttSos(m['pressed'] as bool),
             _ => PocPttPress(m['pressed'] as bool, m['source'] as String? ?? 'key'),
           };
         }).asBroadcastStream()
@@ -66,7 +73,17 @@ class PocPtt {
   /// release action is derived with [deriveUpAction]. [wake] brings the app to
   /// the front (and over the lock screen) on every press. [knobNextKey] /
   /// [knobPrevKey]: key codes of a rotary knob (0 = none), reported as [PocPttKnob].
-  static Future<void> configure({int keyCode = 0, String downAction = '', bool wake = false, int knobNextKey = 0, int knobPrevKey = 0}) async {
+  /// [sosKey]: key code of the SOS key, reported as [PocPttSos]; 0 = the
+  /// firmware's own SOS key on radios that have one. [sosEnabled] false = no SOS key.
+  static Future<void> configure({
+    int keyCode = 0,
+    String downAction = '',
+    bool wake = false,
+    int knobNextKey = 0,
+    int knobPrevKey = 0,
+    int sosKey = 0,
+    bool sosEnabled = true,
+  }) async {
     if (!supported) return;
     await _m.invokeMethod('configure', {
       'keyCode': keyCode,
@@ -75,7 +92,22 @@ class PocPtt {
       'wake': wake,
       'knobNextKey': knobNextKey,
       'knobPrevKey': knobPrevKey,
+      'sosKey': sosKey,
+      'sosEnabled': sosEnabled,
     });
+  }
+
+  /// Brings the app to the front (and over the lock screen where the radio
+  /// allows it), e.g. when the SOS key switched the emergency mode on.
+  static Future<void> toFront() async {
+    if (!supported) return;
+    try {
+      await _m.invokeMethod('toFront');
+    } on PlatformException {
+      // Not allowed from the background on this device.
+    } on MissingPluginException {
+      // Older native side.
+    }
   }
 
   static Future<void> stop() async {

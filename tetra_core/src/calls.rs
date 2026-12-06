@@ -185,8 +185,9 @@ impl CallEngine {
     // ───────────────────────── user commands ─────────────────────────
 
     /// PTT pressed. In a simplex private call it requests that call's floor,
-    /// otherwise it starts a transmission on `gssi` (or the selected group).
-    pub fn ptt_press(&mut self, gssi: Option<u32>, emergency: bool) -> Vec<Output> {
+    /// otherwise it starts a transmission on `gssi` (or the selected group)
+    /// at `priority` (15 = emergency call), or at the default priority.
+    pub fn ptt_press(&mut self, gssi: Option<u32>, priority: Option<u8>) -> Vec<Output> {
         let mut out = Vec::new();
         if self.tx.is_some() {
             return out;
@@ -215,7 +216,7 @@ impl CallEngine {
             out.push(Output::Event(CallEvent::TxDenied { reason: "no talkgroup selected".into() }));
             return out;
         };
-        let priority = if emergency { PRIORITY_EMERGENCY } else { self.cfg.default_priority };
+        let priority = priority.unwrap_or(self.cfg.default_priority).min(PRIORITY_EMERGENCY);
         if let Some(a) = self.activity.get(&gssi)
             && a.talker != self.cfg.issi && priority <= a.priority {
                 out.push(Output::Event(CallEvent::TxDenied { reason: format!("{} is talking", a.talker) }));
@@ -631,7 +632,7 @@ mod tests {
     #[test]
     fn group_ptt_cycle() {
         let mut e = engine();
-        let out = e.ptt_press(None, false);
+        let out = e.ptt_press(None, None);
         assert_eq!(states(&out), vec![p::CALL_GROUP_TX]);
         let id = e.tx_call().unwrap();
         let out = e.ptt_release();
@@ -646,8 +647,25 @@ mod tests {
         let other = Uuid::new_v4();
         e.on_message(&group_tx(other, PEER, TG, 1));
         assert_eq!(e.focus(), Some(other));
-        assert!(matches!(e.ptt_press(None, false)[0], Output::Event(CallEvent::TxDenied { .. })));
-        let out = e.ptt_press(None, true);
+        assert!(matches!(e.ptt_press(None, None)[0], Output::Event(CallEvent::TxDenied { .. })));
+        let out = e.ptt_press(None, Some(PRIORITY_EMERGENCY));
+        let Message::CallControl { payload: CallPayload::Group(g), .. } = &sent(&out)[0] else { panic!() };
+        assert_eq!(g.priority, PRIORITY_EMERGENCY);
+    }
+
+    #[test]
+    fn ptt_takes_the_priority_given_for_this_transmission() {
+        let mut e = engine();
+        let other = Uuid::new_v4();
+        e.on_message(&group_tx(other, PEER, TG, 12));
+        // Not above the talker: refused here, nothing is sent.
+        assert!(matches!(e.ptt_press(None, Some(12))[0], Output::Event(CallEvent::TxDenied { .. })));
+        let out = e.ptt_press(None, Some(13));
+        let Message::CallControl { payload: CallPayload::Group(g), .. } = &sent(&out)[0] else { panic!() };
+        assert_eq!(g.priority, 13);
+        e.ptt_release();
+        // The field has 4 bits: nothing above the emergency priority goes out.
+        let out = e.ptt_press(None, Some(200));
         let Message::CallControl { payload: CallPayload::Group(g), .. } = &sent(&out)[0] else { panic!() };
         assert_eq!(g.priority, PRIORITY_EMERGENCY);
     }
@@ -655,7 +673,7 @@ mod tests {
     #[test]
     fn server_preemption_of_our_floor() {
         let mut e = engine();
-        e.ptt_press(None, false);
+        e.ptt_press(None, None);
         let my = e.tx_call().unwrap();
         let out = e.on_message(&cc(p::CALL_GROUP_IDLE, my, CallPayload::Cause(cause::PRE_EMPTIVE_USE)));
         assert!(out.contains(&Output::Event(CallEvent::TxEnded { id: my, preempted: true })));
@@ -710,11 +728,11 @@ mod tests {
         e.on_message(&cc(p::CALL_CONNECT_CONFIRM, id, CallPayload::Grant { grant: 0, permission: 0 }));
         assert_eq!(e.private_call().unwrap().state, PrivateState::Connected);
         assert_eq!(e.tx_call(), None, "simplex: mic closed until PTT");
-        assert_eq!(states(&e.ptt_press(None, false)), vec![p::CALL_SIMPLEX_GRANTED]);
+        assert_eq!(states(&e.ptt_press(None, None)), vec![p::CALL_SIMPLEX_GRANTED]);
         assert_eq!(e.tx_call(), Some(id));
         assert_eq!(states(&e.ptt_release()), vec![p::CALL_SIMPLEX_IDLE]);
         e.on_message(&cc(p::CALL_SIMPLEX_GRANTED, id, CallPayload::Grant { grant: 0, permission: 0 }));
-        assert!(matches!(e.ptt_press(None, false)[0], Output::Event(CallEvent::TxDenied { .. })));
+        assert!(matches!(e.ptt_press(None, None)[0], Output::Event(CallEvent::TxDenied { .. })));
         let out = e.on_message(&cc(p::CALL_RELEASE, id, CallPayload::Cause(1)));
         assert!(out.contains(&Output::Event(CallEvent::PrivateEnded { id, peer: PEER, cause: 1 })));
     }

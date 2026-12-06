@@ -88,13 +88,13 @@ async fn run(url: &str, ca: &str, cb: &str, tg: u32) -> Vec<(String, Result<Stri
     });
 
     step!("group call (half duplex PTT) A -> TG", {
-        a.send(Command::Ptt { pressed: true, group: None, emergency: false });
+        a.send(Command::Ptt { pressed: true, group: None, priority: None });
         wait(&mut ea, "A TxGranted", |e| matches!(e, ClientEvent::Call(CallEvent::TxGranted { .. }))).await?;
         talk(&a, 1.2).await;
         let started = wait(&mut eb, "B hears group tx", |e| matches!(e, ClientEvent::Call(CallEvent::GroupTxStarted { .. }))).await?;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let heard = audio_frames(&drain(&mut eb));
-        a.send(Command::Ptt { pressed: false, group: None, emergency: false });
+        a.send(Command::Ptt { pressed: false, group: None, priority: None });
         wait(&mut eb, "B group tx ended", |e| matches!(e, ClientEvent::Call(CallEvent::GroupTxEnded { .. }))).await?;
         let ClientEvent::Call(CallEvent::GroupTxStarted { talker, talker_name, .. }) = started else { unreachable!() };
         if talker != a_issi {
@@ -107,16 +107,16 @@ async fn run(url: &str, ca: &str, cb: &str, tg: u32) -> Vec<(String, Result<Stri
     });
 
     step!("emergency pre-empts normal talker", {
-        b.send(Command::Ptt { pressed: true, group: None, emergency: false });
+        b.send(Command::Ptt { pressed: true, group: None, priority: None });
         wait(&mut eb, "B TxGranted", |e| matches!(e, ClientEvent::Call(CallEvent::TxGranted { .. }))).await?;
         talk(&b, 0.4).await;
-        a.send(Command::Ptt { pressed: true, group: None, emergency: true });
+        a.send(Command::Ptt { pressed: true, group: None, priority: Some(15) });
         wait(&mut ea, "A TxGranted (emergency)", |e| matches!(e, ClientEvent::Call(CallEvent::TxGranted { .. }))).await?;
         talk(&a, 0.4).await;
         let ended = wait(&mut eb, "B pre-empted", |e| matches!(e, ClientEvent::Call(CallEvent::TxEnded { preempted: true, .. }))).await;
         let em = wait(&mut eb, "B hears emergency", |e| matches!(e, ClientEvent::Call(CallEvent::GroupTxStarted { priority: 15, .. }))).await;
-        a.send(Command::Ptt { pressed: false, group: None, emergency: false });
-        b.send(Command::Ptt { pressed: false, group: None, emergency: false });
+        a.send(Command::Ptt { pressed: false, group: None, priority: None });
+        b.send(Command::Ptt { pressed: false, group: None, priority: None });
         ended?;
         em?;
         Ok("B's floor taken by server, B now hears A at priority 15".into())
@@ -146,12 +146,12 @@ async fn run(url: &str, ca: &str, cb: &str, tg: u32) -> Vec<(String, Result<Stri
         b.send(Command::Dial { issi: a_issi, duplex: false, hook: false, priority: None });
         wait(&mut eb, "B connected", |e| matches!(e, ClientEvent::Call(CallEvent::PrivateUpdated(c)) if c.state == PrivateState::Connected)).await?;
         wait(&mut ea, "A connected", |e| matches!(e, ClientEvent::Call(CallEvent::PrivateUpdated(c)) if c.state == PrivateState::Connected)).await?;
-        b.send(Command::Ptt { pressed: true, group: None, emergency: false });
+        b.send(Command::Ptt { pressed: true, group: None, priority: None });
         wait(&mut eb, "B floor", |e| matches!(e, ClientEvent::Call(CallEvent::TxGranted { .. }))).await?;
         talk(&b, 0.8).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let heard = audio_frames(&drain(&mut ea));
-        b.send(Command::Ptt { pressed: false, group: None, emergency: false });
+        b.send(Command::Ptt { pressed: false, group: None, priority: None });
         b.send(Command::Hangup);
         wait(&mut ea, "A call ended", |e| matches!(e, ClientEvent::Call(CallEvent::PrivateEnded { .. }))).await?;
         if heard < 6 {

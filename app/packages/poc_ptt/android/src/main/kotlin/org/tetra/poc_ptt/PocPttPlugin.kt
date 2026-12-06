@@ -27,6 +27,7 @@ import java.util.Locale
  *    in front, and by [PocPttKeyService] when the user enabled it;
  *  - a pair of broadcast actions some radios send for their PTT key;
  *  - the app's own actions [ACTION_DOWN] / [ACTION_UP] for automation tools.
+ * A second key can be the SOS key (see [PocPttHub.sosKey]).
  * "Wake" brings the app to the front (and over the lock screen) on a press.
  */
 class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
@@ -79,9 +80,12 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
                 )
                 PocPttHub.knobNextKey = call.argument<Int>("knobNextKey") ?: 0
                 PocPttHub.knobPrevKey = call.argument<Int>("knobPrevKey") ?: 0
+                PocPttHub.sosKey = call.argument<Int>("sosKey") ?: 0
+                PocPttHub.sosEnabled = call.argument<Boolean>("sosEnabled") ?: true
                 result.success(null)
             }
             "stop" -> { stop(); result.success(null) }
+            "toFront" -> { bringToFront(); result.success(null) }
             "learn" -> { PocPttHub.learning = call.argument<Boolean>("on") ?: false; result.success(null) }
             "keyServiceEnabled" -> result.success(keyServiceEnabled())
             "keyServiceAvailable" -> result.success(keyServiceAvailable())

@@ -262,8 +262,10 @@ impl TetraClient {
         runtime().spawn(async move { events.lock().await.recv().await }).await.ok().flatten().map(convert)
     }
 
-    pub fn ptt(&self, pressed: bool, group: Option<u32>, emergency: bool) {
-        self.handle.send(Command::Ptt { pressed, group, emergency });
+    /// `priority`: call priority of this transmission (15 = emergency call);
+    /// `None` = the configured default priority.
+    pub fn ptt(&self, pressed: bool, group: Option<u32>, priority: Option<u8>) {
+        self.handle.send(Command::Ptt { pressed, group, priority });
     }
     pub fn dial(&self, issi: u32, duplex: bool, hook: bool, priority: Option<u8>) {
         self.handle.send(Command::Dial { issi, duplex, hook, priority });

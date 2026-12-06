@@ -290,8 +290,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     final call = transmitting
         ? null
         : heard ?? groupActivity[settings.selectedGssi] ?? groupActivity.values.firstOrNull;
-    final talker = transmitting ? tr('You') : (call == null ? null : nameOf(call.talker, sentName: call.talkerName));
-    final since = transmitting ? myTxSince : call?.since;
+    final talker = transmitting ? tr('You') : sosActive ? 'SOS' : (call == null ? null : nameOf(call.talker, sentName: call.talkerName));
+    final since = transmitting ? myTxSince : sosActive ? sosSince : call?.since;
     if (talker != null && !transmitting) {
       _lastTalker = talker;
       _lastTalkerAt = since;
@@ -306,7 +306,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       'talkerName': call == null ? null : contacts.nameBelow(call.talker, sentName: call.talkerName),
       'talkerSince': talker == null ? null : since?.millisecondsSinceEpoch,
       'transmitting': transmitting,
-      'emergency': call?.emergency ?? false,
+      'emergency': sosActive || (call?.emergency ?? false),
       'lastTalker': _lastTalker,
       'lastTalkerAt': _lastTalkerAt?.millisecondsSinceEpoch,
       'ownName': settings.name.trim().isEmpty ? null : settings.name.trim(),
@@ -438,6 +438,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
           _onPttInput(pressed ? PttPressed() : PttReleased());
         case PocPttKnob(:final step):
           stepTalkgroup(step);
+        case PocPttSos(:final pressed):
+          pressed ? sosKeyDown() : sosKeyUp();
         case PocPttLearned():
       }
     });
@@ -454,6 +456,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       wake: settings.pocPttWake,
       knobNextKey: custom ? settings.knobNextKey : 0,
       knobPrevKey: custom ? settings.knobPrevKey : 0,
+      sosKey: custom ? settings.pocSosKeyCode : 0,
+      sosEnabled: settings.sosKeyEnabled,
     );
   }
 
@@ -643,6 +647,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   /// Disconnect by hand: stays offline until connected again.
   Future<void> goOffline() async {
     _wantOnline = false;
+    if (sosActive) setSos(false);
     await disconnect();
     await location.stop();
   }
@@ -762,6 +767,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         link = LinkState.online;
         lastError = null;
         quality.connected();
+        _sosKeyUp();
       case AppEvent_Disconnected(:final reason):
         link = LinkState.offline;
         lastError = reason;
@@ -779,6 +785,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         _trackScan();
         _logEnd(callId);
       case AppEvent_TxGranted(:final callId):
+        _sosKeyed = _sosAsked;
+        _sosAsked = false;
         _clearDenied();
         myTxCallId = callId;
         myTxSince = DateTime.now();
@@ -789,17 +797,24 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         HapticFeedback.heavyImpact();
         _startMic();
       case AppEvent_TxDenied(:final reason):
+        // SOS keeps asking for the channel: no denial card every two seconds.
+        _sosAsked = false;
+        if (sosActive) break;
         _clearLatch();
         HapticFeedback.vibrate();
         _showDenied(reason);
       case AppEvent_TxEnded(:final callId, :final preempted):
         if (myTxCallId == callId) {
           myTxCallId = null;
+          _sosKeyed = false;
           _clearLatch();
         }
         _logEnd('tx:$callId');
         if (preempted) toast = tr('Transmission pre-empted by a higher priority call');
         _updateMic();
+        // SOS: lost the channel (pre-empted, link dropped): take it again.
+        // A moment later, so a lost link is known by then.
+        if (sosActive && myTxCallId == null) Timer(const Duration(milliseconds: 300), _sosKeyUp);
       case AppEvent_PrivateCall(:final call):
         if (!_openLog.containsKey('pc:${call.id}')) {
           _privateConnectedAt = null;
@@ -1013,7 +1028,19 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // ───────── actions ─────────
 
-  void pttDown({bool emergency = false}) {
+  /// Where PTT press and release go instead of the server (tests).
+  @visibleForTesting
+  void Function(bool pressed, int? group, int? priority)? pttSink;
+
+  void _ptt(bool pressed, {int? group, int? priority}) {
+    final sink = pttSink;
+    if (sink != null) return sink(pressed, group, priority);
+    _client?.ptt(pressed: pressed, group: group, priority: priority);
+  }
+
+  void pttDown() {
+    // SOS holds the PTT down by itself.
+    if (sosActive) return;
     // Pressed again during the hang-over: just keep transmitting.
     if (_releaseTimer != null) {
       _releaseTimer!.cancel();
@@ -1021,13 +1048,101 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       if (myTxCallId != null) return;
     }
     // Scan: answering a call heard on another group moves the radio to that group.
-    final answer = privateCall == null && !emergency ? _scanTalkGssi : null;
+    final answer = privateCall == null ? _scanTalkGssi : null;
     if (answer != null) unawaited(selectGroup(answer));
-    _client?.ptt(pressed: true, group: privateCall == null ? (answer ?? settings.selectedGssi) : null, emergency: emergency);
-    if (settings.lipEnabled && (settings.lipOnPtt || emergency)) {
-      location.sendNow(emergency ? LipReason.emergency : LipReason.ptt);
-    }
+    _ptt(true, group: privateCall == null ? (answer ?? settings.selectedGssi) : null);
+    if (settings.lipEnabled && settings.lipOnPtt) location.sendNow(LipReason.ptt);
   }
+
+  // ───────── SOS (emergency mode) ─────────
+
+  /// How long the SOS key or button is held to switch the emergency mode.
+  static const sosHold = Duration(seconds: 2);
+  /// While the channel is not ours, SOS asks for it again this often.
+  static const _sosRetry = Duration(seconds: 2);
+
+  /// Emergency mode: the radio transmits on the selected group without a
+  /// break, at [Settings.sosPriority], until it is switched off again.
+  bool sosActive = false;
+  DateTime? sosSince;
+  /// When the SOS key or button went down, while it is held (for the progress ring).
+  DateTime? sosHoldSince;
+  Timer? _sosHoldTimer;
+  Timer? _sosRetryTimer;
+
+  /// SOS key or button pressed: held for [sosHold] it switches the emergency
+  /// mode on, or off again.
+  void sosKeyDown() {
+    if (_sosHoldTimer != null) return;
+    sosHoldSince = DateTime.now();
+    _sosHoldTimer = Timer(sosHold, () {
+      _sosHoldTimer = null;
+      sosHoldSince = null;
+      setSos(!sosActive);
+    });
+    notifyListeners();
+  }
+
+  /// SOS key or button released before the hold time: nothing happens.
+  void sosKeyUp() {
+    if (_sosHoldTimer == null) return;
+    _sosHoldTimer!.cancel();
+    _sosHoldTimer = null;
+    sosHoldSince = null;
+    notifyListeners();
+  }
+
+  void setSos(bool on) {
+    if (on == sosActive) return;
+    if (on) {
+      if (settings.selectedGssi == null) {
+        toast = tr('SOS needs a selected talkgroup');
+        HapticFeedback.vibrate();
+        notifyListeners();
+        return;
+      }
+      // An emergency call goes before anything else this radio does.
+      if (privateCall != null) hangup();
+      _clearLatch();
+      _releaseTimer?.cancel();
+      _releaseTimer = null;
+      _clearDenied();
+      sosActive = true;
+      sosSince = DateTime.now();
+      HapticFeedback.heavyImpact();
+      if (settings.lipEnabled) location.sendNow(LipReason.emergency);
+      if (PocPtt.supported) unawaited(PocPtt.toFront());
+      _sosKeyUp();
+      _sosRetryTimer = Timer.periodic(_sosRetry, (_) => _sosKeyUp());
+    } else {
+      sosActive = false;
+      sosSince = null;
+      _sosRetryTimer?.cancel();
+      _sosRetryTimer = null;
+      _sosAsked = false;
+      HapticFeedback.mediumImpact();
+      if (transmitting) _ptt(false);
+    }
+    notifyListeners();
+  }
+
+  /// Keys the radio for SOS when it is not transmitting already. The group
+  /// is the selected one; a transmission of ours at normal priority (PTT held
+  /// when SOS came on) is ended first so the emergency priority goes out.
+  void _sosKeyUp() {
+    if (!sosActive || link != LinkState.online || privateCall != null) return;
+    if (transmitting) {
+      if (_sosKeyed) return;
+      _ptt(false);
+    }
+    _sosAsked = true;
+    _ptt(true, group: settings.selectedGssi, priority: settings.sosPriority);
+  }
+
+  /// SOS asked for the channel and the answer is still out.
+  bool _sosAsked = false;
+  /// Whether the transmission running now was started by SOS.
+  bool _sosKeyed = false;
 
   Timer? _releaseTimer;
 
@@ -1036,10 +1151,11 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   static const _hangover = Duration(milliseconds: 120);
 
   void pttUp() {
+    if (sosActive) return;
     _releaseTimer?.cancel();
     _releaseTimer = Timer(_hangover, () {
       _releaseTimer = null;
-      _client?.ptt(pressed: false, group: null, emergency: false);
+      if (!sosActive) _ptt(false);
     });
   }
 
@@ -1053,6 +1169,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   /// buttons only take taps): the first tap keys up, the next one releases.
   /// Stops by itself after [Settings.pttAutoStopSeconds] unless that is 0.
   void togglePtt() {
+    if (sosActive) return;
     if (transmitting || _latched) {
       _clearLatch();
       pttUp();
@@ -1096,6 +1213,12 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> selectGroup(int gssi) async {
+    // SOS stays on the group it was started on.
+    if (sosActive && gssi != settings.selectedGssi) {
+      toast = tr('SOS is active: the talkgroup cannot be changed');
+      notifyListeners();
+      return;
+    }
     settings.selectedGssi = gssi;
     // Picked by hand (list or knob): shown at once, and a call running on a
     // scanned group no longer holds the display.
@@ -1291,6 +1414,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _deniedTimer?.cancel();
+    _sosHoldTimer?.cancel();
+    _sosRetryTimer?.cancel();
     _stopPttInput();
     _pocSub?.cancel();
     PocPtt.stop();

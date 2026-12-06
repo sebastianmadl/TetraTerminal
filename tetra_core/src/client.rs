@@ -169,7 +169,7 @@ pub struct LinkQuality {
 
 #[derive(Debug)]
 pub enum Command {
-    Ptt { pressed: bool, group: Option<u32>, emergency: bool },
+    Ptt { pressed: bool, group: Option<u32>, priority: Option<u8> },
     Dial { issi: u32, duplex: bool, hook: bool, priority: Option<u8> },
     /// Phone / PBX number via the server's SIP gateway.
     DialExternal { number: String, priority: Option<u8> },
@@ -366,8 +366,8 @@ impl Session {
 
     fn command(&mut self, c: Command) -> bool {
         match c {
-            Command::Ptt { pressed: true, group, emergency } => {
-                let o = self.engine.ptt_press(group, emergency);
+            Command::Ptt { pressed: true, group, priority } => {
+                let o = self.engine.ptt_press(group, priority);
                 self.apply(o)
             }
             Command::Ptt { pressed: false, .. } => {
@@ -624,7 +624,9 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
                         _ = &mut deadline => break,
                         c = cmds.recv() => match c {
                             None | Some(Command::Shutdown) => return,
-                            Some(Command::MicPcm(_)) => {}
+                            // No link: a PTT press cannot reach the server, so it
+                            // must not look granted either.
+                            Some(Command::MicPcm(_)) | Some(Command::Ptt { pressed: true, .. }) => {}
                             Some(c) => { s.command(c); s.out.clear(); }
                         }
                     }

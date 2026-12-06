@@ -9,6 +9,27 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.8.0 (2026-12-06)
+
+- SOS works as on a real radio: hold the SOS button for two seconds and the
+  emergency call is on; hold it for two seconds again and it is off. While it
+  is on the radio transmits on the selected talkgroup without a break (the
+  PTT stays down by itself), takes the channel again when it loses it, and
+  keeps the talkgroup. Before, the SOS button only talked while it was held.
+  *(not yet verified on a device)*
+- A red, blinking alarm bar "SOS ACTIVE" stands on top of every tab with the
+  group, the priority and the running time; the status card, the Live
+  Activity and the Android notification show the emergency too. Holding the
+  bar for two seconds also ends the emergency call.
+- Hytera P60: the orange key on top is the SOS key, with nothing to set up.
+  On other PoC radios any key can be taught as the SOS key (Settings > Keys
+  and accessories, device "Custom"), and the SOS key can be switched off.
+  *(not yet verified on a device)*
+- Settings > Radio: the SOS priority, 12 to 15. 15 is the TETRA emergency
+  call, which a Brew server lets through everywhere and reports to the
+  dispatchers; 12–14 only interrupt lower calls.
+- A PTT press while the connection is down no longer looks granted.
+
 ## 1.7.3 (2026-12-04)
 
 - iOS Live Activity on the Lock Screen: the talker's name now stands small
