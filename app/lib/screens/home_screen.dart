@@ -44,7 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _firstStart());
-    _lifecycle = AppLifecycleListener(onResume: _remindUpdate);
+    _lifecycle = AppLifecycleListener(onResume: () => _remindUpdate());
   }
 
   late final AppLifecycleListener _lifecycle;
@@ -61,15 +61,16 @@ class _HomeScreenState extends State<HomeScreen> {
       await _askLanguage();
       await _askKeyService();
     }
-    await _remindUpdate();
+    await _remindUpdate(appStart: true);
   }
 
-  /// Android: a newer release is out (checked at most every 12 hours).
-  Future<void> _remindUpdate() async {
+  /// Android: a newer release is out. Checked at every app start, and at
+  /// most every 12 hours when the app comes back from the background.
+  Future<void> _remindUpdate({bool appStart = false}) async {
     if (!AppUpdater.supported || _reminding) return;
     _reminding = true;
     try {
-      final r = await AppUpdater.instance.due();
+      final r = await AppUpdater.instance.due(appStart: appStart);
       if (r != null && mounted) await remindUpdate(context, r);
     } finally {
       _reminding = false;

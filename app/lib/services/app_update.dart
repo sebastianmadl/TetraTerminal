@@ -17,6 +17,12 @@ const updateRepo = 'sebastianmadl/TetraTerminal';
 /// How often the app looks for a new release by itself.
 const updateCheckEvery = Duration(hours: 12);
 
+/// Whether the automatic check runs now: always when the app starts, and
+/// while it keeps running (back from the background) once [updateCheckEvery]
+/// has passed since the last check.
+bool checkIsDue({required bool appStart, required DateTime? last, required DateTime now}) =>
+    appStart || last == null || now.difference(last) >= updateCheckEvery;
+
 /// The Android builds that release.yml publishes. Android only installs an
 /// update over the same kind: the split APKs carry a larger versionCode
 /// (Flutter: ABI code * 1000 + build number), and only the PoC build has the
@@ -184,14 +190,14 @@ class AppUpdater extends ChangeNotifier {
     (await SharedPreferences.getInstance()).setBool('update.auto', on);
   }
 
-  /// Automatic check (app start, back from the background): at most every
-  /// [updateCheckEvery]. Returns the release to remind about, or null.
-  Future<Release?> due() async {
+  /// Automatic check. At every app start ([appStart]); back from the
+  /// background at most every [updateCheckEvery]. Returns the release to
+  /// remind about, or null.
+  Future<Release?> due({bool appStart = false}) async {
     if (!supported) return null;
     await load();
     if (!auto || busy) return null;
-    final last = lastCheck;
-    if (last != null && DateTime.now().difference(last) < updateCheckEvery) return null;
+    if (!checkIsDue(appStart: appStart, last: lastCheck, now: DateTime.now())) return null;
     await check();
     final r = latest;
     if (r == null || !hasUpdate || r.version == skipped || kind == null) return null;

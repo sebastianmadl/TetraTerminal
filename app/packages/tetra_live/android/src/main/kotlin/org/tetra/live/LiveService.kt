@@ -1,11 +1,13 @@
 package org.tetra.live
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.os.Build
@@ -17,10 +19,14 @@ import android.util.Log
  * a running timer while someone talks; server, own callsign and ISSI in
  * standby; a Talk/Stop button. On Android 16 it asks to be promoted to a Live
  * Update (status bar chip, top of the shade). Being a foreground service of
- * type microphone also lets the app hear and transmit with the screen off.
+ * type microphone also lets the app hear and transmit with the screen off;
+ * with LIP on it is of type location too, so no second notification is needed.
  */
 class LiveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun mayLocate(): Boolean = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        .any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val status = LiveStatus.load(this)
@@ -33,11 +39,24 @@ class LiveService : Service() {
         run {
             try {
                 if (Build.VERSION.SDK_INT >= 30) {
+                    val audio = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    // With LIP on, the same service is also of type location, so the
+                    // position keeps coming in the background without a second
+                    // notification. Android wants the location permission for that.
+                    val location = if (status.location && mayLocate()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
                     try {
-                        startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                        startForeground(ID, n, audio or location)
                     } catch (e: SecurityException) {
-                        // No microphone permission yet: still keep playback alive.
-                        startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                        try {
+                            startForeground(ID, n, audio)
+                        } catch (e: SecurityException) {
+                            // No microphone permission yet: still keep playback alive.
+                            try {
+                                startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or location)
+                            } catch (e: SecurityException) {
+                                startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                            }
+                        }
                     }
                 } else if (Build.VERSION.SDK_INT == 29) {
                     startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)

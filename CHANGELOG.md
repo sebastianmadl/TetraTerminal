@@ -9,6 +9,20 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.8.2 (2026-12-06)
+
+- Android: the update check runs every time the app starts (before: at most
+  every 12 hours). Coming back from the background it still checks at most
+  every 12 hours.
+- Android: one notification instead of two. With the live notification on,
+  the LIP position reports ride on its service (now also of type location)
+  and the separate "Location (LIP)" notification is gone. With the live
+  notification switched off, the location keeps its own notification, as
+  Android needs one for location in the background.
+  *(not yet verified on a device)*
+- Android: in a question with one answer ("Disconnect from the server?")
+  the answer sits in the middle of the sheet instead of at the left edge.
+
 ## 1.8.1 (2026-12-06)
 
 - SOS can be ended by a dispatcher (Brew extension `emergency-clear`,

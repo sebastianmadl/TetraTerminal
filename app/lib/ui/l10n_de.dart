@@ -757,7 +757,7 @@ const german = <String, String>{
   'Check for updates': 'Nach Updates suchen',
   'Check now': 'Jetzt prüfen',
   'Remind me of updates': 'An Updates erinnern',
-  'When the app starts, at most every 12 hours': 'Beim Start der App, höchstens alle 12 Stunden',
+  'Every time the app starts': 'Bei jedem Start der App',
   'This build cannot update itself. Install a release from GitHub once; it updates itself from then on.':
       'Diese Version kann sich nicht selbst aktualisieren. Einmal ein Release von GitHub installieren, ab dann geht es von selbst.',
   'Updates come from the GitHub releases and are checked against their checksums. The app loads the file that matches this installation, so a PoC radio stays on the PoC version.':

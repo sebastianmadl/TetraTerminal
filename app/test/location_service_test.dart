@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
@@ -26,6 +27,38 @@ void main() {
     final s = lipLocationSettings(TargetPlatform.android) as AndroidSettings;
     expect(s.foregroundNotificationConfig, isNotNull);
     expect(s.foregroundNotificationConfig!.setOngoing, isTrue);
+  });
+
+  test('Android with the live notification on: no second notification, the updates ride on the app\'s own service', () async {
+    // Without a service of its own geolocator shows no notification ...
+    expect((lipLocationSettings(TargetPlatform.android, ownService: false) as AndroidSettings).foregroundNotificationConfig, isNull);
+    expect((lipLocationSettings(TargetPlatform.android, deviceGps: true, ownService: false) as AndroidSettings).forceLocationManager, isTrue);
+
+    // ... and the service asks for it per start.
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final opened = <AndroidSettings>[];
+    final loc = LocationService((_, __) {}, positions: (s) {
+      opened.add(s as AndroidSettings);
+      return const Stream<Position>.empty();
+    })
+      ..deviceGps = true
+      ..ownService = false;
+    await loc.start(const Duration(seconds: 60), checkPermission: false);
+    await loc.stop();
+    loc.ownService = true;
+    await loc.start(const Duration(seconds: 60), checkPermission: false);
+    await loc.stop();
+    expect(opened.map((s) => s.foregroundNotificationConfig != null), [false, true]);
+    debugDefaultTargetPlatformOverride = null;
+
+    // ... which the app's live service must be able to carry: type location
+    // in the manifest and at startForeground (Kotlin is only compiled in CI).
+    final manifest = File('packages/tetra_live/android/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('android:foregroundServiceType="microphone|mediaPlayback|location"'));
+    expect(manifest, contains('android.permission.FOREGROUND_SERVICE_LOCATION'));
+    final service = File('packages/tetra_live/android/src/main/kotlin/org/tetra/live/LiveService.kt').readAsStringSync();
+    expect(service, contains('FOREGROUND_SERVICE_TYPE_LOCATION'));
   });
 
   test('a reconnect keeps the running updates and only restarts the timer', () async {

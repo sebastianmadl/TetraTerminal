@@ -338,6 +338,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     }
     return {
       'live': _wantOnline && settings.liveActivity,
+      // Android: the live service then also runs as type location (LIP).
+      'location': location.running && !location.ownService,
       'online': link == LinkState.online,
       'profile': settings.active.displayName,
       'server': settings.active.displayName,
@@ -674,6 +676,12 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     if (settings.lipEnabled && settings.lipDestination > 0) {
       // PoC radios: the device's own GPS (their fused provider gives no fix).
       location.deviceGps = Settings.isPocDevice();
+      // The live notification's service also serves the position (type
+      // location), so there is no second notification; without it the
+      // location updates bring their own.
+      final own = !_serviceKeepsAlive;
+      if (location.running && location.ownService != own) await location.stop();
+      location.ownService = own;
       await location.start(Duration(seconds: settings.lipIntervalSeconds));
     } else {
       await location.stop();
@@ -1438,6 +1446,15 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> setLiveActivity(bool on) async {
     settings.liveActivity = on;
+    // Android: the position rides on the live notification's service. When
+    // that goes or comes, the updates start again the other way (own
+    // notification or none), so they never lose their foreground service.
+    final own = !_serviceKeepsAlive;
+    if (defaultTargetPlatform == TargetPlatform.android && location.running && location.ownService != own) {
+      await location.stop();
+      location.ownService = own;
+      await location.start(Duration(seconds: settings.lipIntervalSeconds), checkPermission: false);
+    }
     notifyListeners();
     await settings.save();
   }

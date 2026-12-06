@@ -21,14 +21,16 @@ class LipReason {
 /// iOS: background updates must be allowed per request (geolocator leaves
 /// them off unless asked; the `location` background mode alone is not
 /// enough), with the blue status bar indicator, and never paused by the
-/// system. Android: the updates run in geolocator's own foreground service of
-/// type location with an ongoing notification; without one Android stops
-/// location access for apps in the background.
+/// system. Android: location access in the background needs a foreground
+/// service of type location. With [ownService] the updates run in
+/// geolocator's own one, which shows a second ongoing notification; without
+/// it the app's live service (tetra_live, also of type location while LIP
+/// runs) covers them and there is only the one notification.
 ///
 /// [deviceGps] (Android): read the device's own GPS (LocationManager) instead
 /// of Google's fused provider. PoC radios such as the Hytera P60 have a fix
 /// there while the fused provider never delivers one.
-LocationSettings lipLocationSettings(TargetPlatform platform, {bool deviceGps = false}) {
+LocationSettings lipLocationSettings(TargetPlatform platform, {bool deviceGps = false, bool ownService = true}) {
   switch (platform) {
     case TargetPlatform.iOS:
     case TargetPlatform.macOS:
@@ -47,13 +49,15 @@ LocationSettings lipLocationSettings(TargetPlatform platform, {bool deviceGps = 
         forceLocationManager: deviceGps,
         // One update at least every 10 s, so a standing radio also gets its first fix soon.
         intervalDuration: const Duration(seconds: 10),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'TETRA Terminal',
-          notificationText: 'Sending your position (LIP)',
-          notificationChannelName: 'Location (LIP)',
-          setOngoing: true,
-          enableWakeLock: true,
-        ),
+        foregroundNotificationConfig: !ownService
+            ? null
+            : const ForegroundNotificationConfig(
+                notificationTitle: 'TETRA Terminal',
+                notificationText: 'Sending your position (LIP)',
+                notificationChannelName: 'Location (LIP)',
+                setOngoing: true,
+                enableWakeLock: true,
+              ),
       );
     default:
       return const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 0);
@@ -74,6 +78,11 @@ class LocationService {
 
   /// Android: use the device's own GPS from the start (PoC radios).
   bool deviceGps = false;
+
+  /// Android: run the updates in geolocator's own foreground service (with
+  /// its own notification). False while the app's live service runs, which
+  /// then carries the location type itself. Read when the updates start.
+  bool ownService = true;
 
   /// Android: without a fix after this time the updates are started again on
   /// the device's own GPS, for devices whose fused provider stays silent.
@@ -134,7 +143,7 @@ class LocationService {
 
   void _listen(bool onDeviceGps) {
     _onDeviceGps = onDeviceGps && defaultTargetPlatform == TargetPlatform.android;
-    _sub = _positions(lipLocationSettings(defaultTargetPlatform, deviceGps: _onDeviceGps)).listen((p) {
+    _sub = _positions(lipLocationSettings(defaultTargetPlatform, deviceGps: _onDeviceGps, ownService: ownService)).listen((p) {
       final first = last == null;
       last = p;
       lastFixAt = DateTime.now();

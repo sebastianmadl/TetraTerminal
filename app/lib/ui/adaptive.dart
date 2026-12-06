@@ -299,7 +299,11 @@ Future<T?> showActions<T>(BuildContext context, {String? title, String? message,
         for (final a in actions)
           ListTile(
             leading: a.icon == null ? null : Icon(a.icon, color: a.destructive ? Tokens.emergency : null),
-            title: Text(tr(a.label), style: TextStyle(color: a.destructive ? Tokens.emergency : null)),
+            // A question with one answer ("Disconnect?"): the answer sits in
+            // the middle, like a button. Lists of choices stay left-aligned.
+            title: Text(tr(a.label),
+                textAlign: title != null && actions.length == 1 && a.icon == null ? TextAlign.center : null,
+                style: TextStyle(color: a.destructive ? Tokens.emergency : null, fontWeight: title != null && actions.length == 1 && a.icon == null ? FontWeight.w600 : null)),
             onTap: () => Navigator.pop(ctx, a.value),
           ),
       ]),

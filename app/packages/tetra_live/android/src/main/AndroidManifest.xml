@@ -3,16 +3,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <!-- Android 16 Live Updates (promoted ongoing notification, status bar chip) -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
 
     <application>
         <!-- Keeps the app (Brew connection, audio, mic) running in the background
-             and carries the ongoing notification. -->
+             and carries the ongoing notification. Type location: LIP position
+             reports in the background ride on it, without a notification of their own. -->
         <service
             android:name="org.tetra.live.LiveService"
             android:exported="false"
-            android:foregroundServiceType="microphone|mediaPlayback"/>
+            android:foregroundServiceType="microphone|mediaPlayback|location"/>
 
         <receiver android:name="org.tetra.live.PttReceiver" android:exported="false"/>
 

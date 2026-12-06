@@ -253,6 +253,12 @@ void main() {
       await t.tap(find.byKey(const ValueKey('disconnect')));
       await t.pumpAndSettle();
       expect(find.text('Vom Server trennen?'), findsOneWidget);
+      if (android) {
+        // The one answer sits in the middle of the sheet.
+        final answer = find.text('Trennen').last;
+        expect(t.widget<Text>(answer).textAlign, TextAlign.center);
+        expect((t.getCenter(answer).dx - size.width / 2).abs(), lessThan(2));
+      }
       await t.tap(find.text('Trennen').last);
       await t.pumpAndSettle();
       expect(m.link, LinkState.offline);

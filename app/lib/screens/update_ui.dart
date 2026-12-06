@@ -199,7 +199,7 @@ class UpdateSettings extends StatelessWidget {
                   ],
                 ),
                 Section(children: [
-                  SwitchRow(title: 'Remind me of updates', subtitle: 'When the app starts, at most every 12 hours', value: u.auto, onChanged: u.setAuto),
+                  SwitchRow(title: 'Remind me of updates', subtitle: 'Every time the app starts', value: u.auto, onChanged: u.setAuto),
                 ]),
               ]);
             },

@@ -27,6 +27,17 @@ void main() {
     });
   });
 
+  test('the automatic check runs at every app start; back from the background only every 12 hours', () {
+    final now = DateTime(2026, 12, 6, 15);
+    final justNow = now.subtract(const Duration(minutes: 1));
+    expect(checkIsDue(appStart: true, last: justNow, now: now), isTrue);
+    expect(checkIsDue(appStart: true, last: null, now: now), isTrue);
+    expect(checkIsDue(appStart: false, last: justNow, now: now), isFalse);
+    expect(checkIsDue(appStart: false, last: now.subtract(const Duration(hours: 11, minutes: 59)), now: now), isFalse);
+    expect(checkIsDue(appStart: false, last: now.subtract(const Duration(hours: 12)), now: now), isTrue);
+    expect(checkIsDue(appStart: false, last: null, now: now), isTrue);
+  });
+
   group('versions', () {
     test('compares major, minor and patch as numbers', () {
       expect(isNewer('1.6.9', '1.6.8'), isTrue);

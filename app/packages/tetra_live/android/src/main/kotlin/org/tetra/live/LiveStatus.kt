@@ -22,6 +22,8 @@ data class LiveStatus(
     val canTalk: Boolean,
     val txEndsAt: Long?,
     val lastTalker: String?,
+    /** The app reads the position for LIP: the service then also runs as type location. */
+    val location: Boolean = false,
 ) {
     /** "OE1XYZ · 2320001", or just one of them. */
     val ownLine: String
@@ -42,6 +44,7 @@ data class LiveStatus(
         putOpt("talker", talker); putOpt("talkerSince", talkerSince); put("transmitting", transmitting)
         put("emergency", emergency); putOpt("ownName", ownName); putOpt("ownIssi", ownIssi)
         put("canTalk", canTalk); putOpt("txEndsAt", txEndsAt); putOpt("lastTalker", lastTalker)
+        put("location", location)
     }.toString()
 
     companion object {
@@ -62,6 +65,7 @@ data class LiveStatus(
             canTalk = m["canTalk"] as? Boolean ?: false,
             txEndsAt = (m["txEndsAt"] as? Number)?.toLong(),
             lastTalker = m["lastTalker"] as? String,
+            location = m["location"] as? Boolean ?: false,
         )
 
         private fun fromJson(s: String): LiveStatus {
@@ -72,6 +76,7 @@ data class LiveStatus(
                 j.optBoolean("live"), j.optBoolean("online"), j.optString("server"), j.optString("group"),
                 str("talker"), num("talkerSince"), j.optBoolean("transmitting"), j.optBoolean("emergency"),
                 str("ownName"), num("ownIssi"), j.optBoolean("canTalk"), num("txEndsAt"), str("lastTalker"),
+                j.optBoolean("location"),
             )
         }
 
