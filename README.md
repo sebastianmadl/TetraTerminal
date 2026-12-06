@@ -49,9 +49,10 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
 - Talkgroup list with scan. A scanned group is held after the call so PTT
   answers there.
 - Emergency call (SOS) as on a real radio: hold the SOS button for two
-  seconds and the radio transmits on the selected group without a break, at
-  the emergency priority (15, or 12–14 if you choose so), until SOS is held
-  for two seconds again. A red alarm bar shows it on every tab.
+  seconds and the radio transmits without a break, at the emergency priority
+  (15, or 12–14 if you choose so), until SOS is held for two seconds again.
+  It goes to the selected group or to an SOS talkgroup of your choice. A red
+  alarm bar shows it on every tab. All of it is set under **Settings > SOS**.
 - Call priorities and pre-emption.
 - Who is talking: the callsign from the RadioID.net list, with the name
   (from your contacts or sent by the radio) and the ISSI small below it,

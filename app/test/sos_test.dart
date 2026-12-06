@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tetra_terminal/model/settings.dart';
 import 'package:tetra_terminal/model/terminal_model.dart';
 import 'package:tetra_terminal/screens/home_screen.dart';
+import 'package:tetra_terminal/screens/settings_screen.dart';
 import 'package:tetra_terminal/src/rust/api.dart';
 import 'package:tetra_terminal/ui/l10n.dart';
 import 'package:tetra_terminal/ui/theme.dart';
@@ -186,6 +187,70 @@ void main() {
     });
   });
 
+  test('an own SOS talkgroup: the radio moves there for the emergency call, and back afterwards', () {
+    fakeAsync((a) {
+      final (m, sent) = _model();
+      m.settings.sosGssi = 92;
+      m.setSos(true);
+      a.flushMicrotasks();
+      expect(m.selectedGssi, 92);
+      expect(sent, [(true, 92, 15)]);
+      m.handleEvent(const AppEvent.txGranted(callId: 's'));
+      // Still no way off the SOS group by hand.
+      m.selectGroup(91);
+      a.flushMicrotasks();
+      expect(m.selectedGssi, 92);
+      m.setSos(false);
+      a.flushMicrotasks();
+      expect(m.selectedGssi, 91);
+      expect(sent.last, (false, null, null));
+
+      // The SOS group is the selected one anyway: nothing to move.
+      m.handleEvent(const AppEvent.txEnded(callId: 's', preempted: false));
+      m.settings.sosGssi = 91;
+      m.setSos(true);
+      m.setSos(false);
+      a.flushMicrotasks();
+      expect(m.selectedGssi, 91);
+
+      // No group selected, but an SOS group: SOS works.
+      m.settings
+        ..selectedGssi = null
+        ..sosGssi = 92;
+      sent.clear();
+      m.setSos(true);
+      a.flushMicrotasks();
+      expect(m.sosActive, isTrue);
+      expect(sent, [(true, 92, 15)]);
+      m.setSos(false);
+      a.elapse(const Duration(seconds: 5));
+      m.dispose();
+    });
+  });
+
+  testWidgets('SOS has its own settings page: talkgroup, priority, button and key', (t) async {
+    final (m, _) = _model();
+    await t.pumpWidget(ChangeNotifierProvider.value(
+      value: m,
+      child: MaterialApp(theme: buildTheme(Brightness.light), home: const SosSettings()),
+    ));
+    expect(find.text('SOS talkgroup'), findsOneWidget);
+    expect(find.text('Selected talkgroup'), findsOneWidget);
+    expect(find.text('SOS priority'), findsOneWidget);
+    expect(find.text('SOS button on the radio screen'), findsOneWidget);
+
+    await t.tap(find.text('SOS talkgroup'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Other · 92'));
+    await t.pumpAndSettle();
+    expect(m.settings.sosGssi, 92);
+    expect(find.text('Other'), findsOneWidget);
+
+    await t.tap(find.text('P13'));
+    await t.pump();
+    expect(m.settings.sosPriority, 13);
+  });
+
   test('settings: priority 15 and the SOS key by default, saved; the P60 profile knows its SOS key', () async {
     SharedPreferences.setMockInitialValues({});
     Settings.secrets = _Secrets();
@@ -201,6 +266,10 @@ void main() {
     await d.save();
     final l = await Settings.load();
     expect((l.sosPriority, l.sosKeyEnabled, l.pocSosKeyCode), (12, false, 301));
+    expect(l.sosGssi, isNull);
+    l.sosGssi = 9;
+    await l.save();
+    expect((await Settings.load()).sosGssi, 9);
   });
 
   testWidgets('the alarm bar and the status card show SOS while it is active', (t) async {

@@ -14,6 +14,7 @@ import 'package:tetra_terminal/model/settings.dart';
 import 'package:tetra_terminal/model/contacts.dart';
 import 'package:tetra_terminal/model/terminal_model.dart';
 import 'package:tetra_terminal/screens/home_screen.dart';
+import 'package:tetra_terminal/screens/settings_screen.dart';
 import 'package:tetra_terminal/src/rust/api.dart';
 import 'package:tetra_terminal/ui/l10n.dart';
 import 'package:tetra_terminal/ui/theme.dart';
@@ -109,6 +110,18 @@ void main() {
   });
 
 
+
+  testWidgets('einstellungen', (t) async {
+    L.current = 'de';
+    addTearDown(() => L.current = 'en');
+    final m = _model();
+    m.settings.sosGssi = 9;
+    await _shot(t, 'sos-einstellungen-iphone', m, const SosSettings(), b: Brightness.dark);
+    m.settings.pocPttEnabled = true;
+    await _shot(t, 'sos-einstellungen-poc', m, const SosSettings(), b: Brightness.dark, p: TargetPlatform.android, size: const Size(320, 533));
+    await t.pumpWidget(const SizedBox());
+    m.dispose();
+  });
 
   for (final (name, p, b, size, state) in <(String, TargetPlatform, Brightness, Size?, String)>[
     ('iphone-sendet', TargetPlatform.iOS, Brightness.dark, null, 'tx'),

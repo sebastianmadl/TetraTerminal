@@ -13,9 +13,8 @@ tests but still wait for a test on real hardware.
 
 - SOS works as on a real radio: hold the SOS button for two seconds and the
   emergency call is on; hold it for two seconds again and it is off. While it
-  is on the radio transmits on the selected talkgroup without a break (the
-  PTT stays down by itself), takes the channel again when it loses it, and
-  keeps the talkgroup. Before, the SOS button only talked while it was held.
+  is on the radio transmits without a break (the PTT stays down by itself),
+  takes the channel again when it loses it, and keeps the talkgroup. Before, the SOS button only talked while it was held.
   *(not yet verified on a device)*
 - A red, blinking alarm bar "SOS ACTIVE" stands on top of every tab with the
   group, the priority and the running time; the status card, the Live
@@ -25,9 +24,12 @@ tests but still wait for a test on real hardware.
   On other PoC radios any key can be taught as the SOS key (Settings > Keys
   and accessories, device "Custom"), and the SOS key can be switched off.
   *(not yet verified on a device)*
-- Settings > Radio: the SOS priority, 12 to 15. 15 is the TETRA emergency
-  call, which a Brew server lets through everywhere and reports to the
-  dispatchers; 12–14 only interrupt lower calls.
+- SOS has its own page in the settings. The emergency call goes to the
+  selected talkgroup or to an SOS talkgroup of your choice: the radio moves
+  there for the emergency call and back afterwards. The SOS priority is 12 to
+  15: 15 is the TETRA emergency call, which a Brew server lets through
+  everywhere and reports to the dispatchers; 12–14 only interrupt lower
+  calls. The SOS button and the SOS key are switched there too.
 - A PTT press while the connection is down no longer looks granted.
 
 ## 1.7.3 (2026-12-04)

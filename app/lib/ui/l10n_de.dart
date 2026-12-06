@@ -213,9 +213,17 @@ const german = <String, String>{
   'SOS · waiting for the channel': 'SOS · wartet auf den Kanal',
   'SOS needs a selected talkgroup': 'SOS braucht eine gewählte Sprechgruppe',
   'SOS is active: the talkgroup cannot be changed': 'SOS ist aktiv: die Sprechgruppe kann nicht gewechselt werden',
-  'SOS (emergency call)': 'SOS (Notruf)',
-  'Hold the SOS button, or the SOS key of a radio, for 2 seconds: the radio then transmits on the selected talkgroup without a break until SOS is held for 2 seconds again. Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.':
-      'SOS-Knopf oder SOS-Taste des Funkgeräts 2 Sekunden halten: das Funkgerät sendet dann durchgehend auf der gewählten Sprechgruppe, bis SOS wieder 2 Sekunden gehalten wird. Priorität 15 ist der TETRA-Notruf: der Server lässt ihn überall durch und alarmiert die Leitstellen. 12–14 unterbrechen nur niedrigere Rufe.',
+  'Started by': 'Auslösen mit',
+  'With the button hidden, the alarm bar still shows while SOS is active, and holding it for 2 seconds ends the emergency call.':
+      'Auch ohne Knopf steht der Alarm-Balken da, solange SOS aktiv ist; 2 Sekunden darauf halten beendet den Notruf.',
+  'SOS button on the radio screen': 'SOS-Knopf am Funk-Bildschirm',
+  'SOS key of the radio': 'SOS-Taste des Funkgeräts',
+  'Needs "Use hardware PTT and knob" under Keys and accessories': 'Braucht „Hardware-PTT und Drehknopf verwenden“ unter Tasten und Zubehör',
+  'No key taught yet: Keys and accessories › SOS key: which one': 'Noch keine Taste angelernt: Tasten und Zubehör › SOS-Taste: welche',
+  'SOS talkgroup': 'Notruf-Gruppe',
+  'Selected talkgroup': 'Gewählte Sprechgruppe',
+  'Hold the SOS button, or the SOS key of a radio, for 2 seconds: the radio then transmits on the SOS talkgroup without a break until SOS is held for 2 seconds again. With an own SOS talkgroup the radio moves there for the emergency call, and back afterwards. Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.':
+      'SOS-Knopf oder SOS-Taste des Funkgeräts 2 Sekunden halten: das Funkgerät sendet dann durchgehend auf der Notruf-Gruppe, bis SOS wieder 2 Sekunden gehalten wird. Mit eigener Notruf-Gruppe wechselt das Funkgerät für den Notruf dorthin und danach zurück. Priorität 15 ist der TETRA-Notruf: der Server lässt ihn überall durch und alarmiert die Leitstellen. 12–14 unterbrechen nur niedrigere Rufe.',
   'SOS priority': 'SOS-Priorität',
   'SOS key': 'SOS-Taste',
   'Held for 2 seconds it starts the emergency call, and ends it again': '2 Sekunden gehalten startet sie den Notruf und beendet ihn wieder',

@@ -1061,8 +1061,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   /// While the channel is not ours, SOS asks for it again this often.
   static const _sosRetry = Duration(seconds: 2);
 
-  /// Emergency mode: the radio transmits on the selected group without a
-  /// break, at [Settings.sosPriority], until it is switched off again.
+  /// Emergency mode: the radio transmits on the SOS talkgroup
+  /// ([Settings.sosGssi], else the selected one) without a break, at [Settings.sosPriority], until it is switched off again.
   bool sosActive = false;
   DateTime? sosSince;
   /// When the SOS key or button went down, while it is held (for the progress ring).
@@ -1092,9 +1092,18 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// The group the radio was on before SOS moved it to the SOS talkgroup.
+  int? _sosReturnGssi;
+
   void setSos(bool on) {
     if (on == sosActive) return;
     if (on) {
+      // An own SOS talkgroup: the radio moves there, and back afterwards.
+      final own = settings.sosGssi;
+      if (own != null && own != settings.selectedGssi) {
+        _sosReturnGssi = settings.selectedGssi;
+        unawaited(selectGroup(own));
+      }
       if (settings.selectedGssi == null) {
         toast = tr('SOS needs a selected talkgroup');
         HapticFeedback.vibrate();
@@ -1122,6 +1131,9 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       _sosAsked = false;
       HapticFeedback.mediumImpact();
       if (transmitting) _ptt(false);
+      final back = _sosReturnGssi;
+      _sosReturnGssi = null;
+      if (back != null) unawaited(selectGroup(back));
     }
     notifyListeners();
   }

@@ -118,6 +118,9 @@ class ConnectionProfile {
   List<Talkgroup> talkgroups;
   int? selectedGssi;
 
+  /// Talkgroup the SOS emergency call goes to; null = the selected one.
+  int? sosGssi;
+
   String get secretKey => 'brew.password.$id';
   String get controlSecretKey => 'brew.control.$id';
 
@@ -150,6 +153,7 @@ class ConnectionProfile {
         'externalPrefix': externalPrefix,
         'talkgroups': talkgroups.map((t) => t.toJson()).toList(),
         'selectedGssi': selectedGssi,
+        'sosGssi': sosGssi,
       };
 
   static ConnectionProfile fromJson(Map<String, dynamic> j, {String? id}) => ConnectionProfile(
@@ -169,7 +173,7 @@ class ConnectionProfile {
         externalPrefix: j['externalPrefix'] ?? '',
         talkgroups: ((j['talkgroups'] as List?) ?? []).map((e) => Talkgroup.fromJson(e as Map<String, dynamic>)).toList(),
         selectedGssi: j['selectedGssi'],
-      );
+      )..sosGssi = j['sosGssi'];
 }
 
 class Settings {
@@ -208,6 +212,8 @@ class Settings {
   set talkgroups(List<Talkgroup> v) => active.talkgroups = v;
   int? get selectedGssi => active.selectedGssi;
   set selectedGssi(int? v) => active.selectedGssi = v;
+  int? get sosGssi => active.sosGssi;
+  set sosGssi(int? v) => active.sosGssi = v;
 
   int defaultPriority = 1;
   bool allowPreemption = true;

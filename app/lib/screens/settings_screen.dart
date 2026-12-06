@@ -65,6 +65,13 @@ class SettingsScreen extends StatelessWidget {
                 page: const RadioSettings(),
               ),
               MenuTile(
+                icon: CupertinoIcons.exclamationmark_triangle_fill,
+                color: Tokens.emergency,
+                title: 'SOS',
+                summary: 'P${s.sosPriority} · ${SosSettings.groupName(s)}',
+                page: const SosSettings(),
+              ),
+              MenuTile(
                 icon: CupertinoIcons.phone_fill,
                 color: const Color(0xFF34A853),
                 title: 'Calls and background',
@@ -265,18 +272,6 @@ class RadioSettings extends StatelessWidget {
                 onChanged: (v) => set(() => s.allowPreemption = v)),
           ]),
           Section(
-              header: 'SOS (emergency call)',
-              footer: 'Hold the SOS button, or the SOS key of a radio, for 2 seconds: the radio then transmits on the selected talkgroup without a break until SOS is held for 2 seconds again. '
-                  'Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.',
-              children: [
-                LabeledSegments<int>(
-                  label: 'SOS priority',
-                  items: {for (final p in Settings.sosPriorities) p: 'P$p'},
-                  value: s.sosPriority,
-                  onChanged: (v) => set(() => s.sosPriority = v),
-                ),
-              ]),
-          Section(
               header: 'Scan',
               footer: 'After a call on a scanned group the radio stays there this long, and PTT answers on that group. Which groups are scanned is set under Contacts › Groups.',
               children: [
@@ -290,6 +285,63 @@ class RadioSettings extends StatelessWidget {
                   onChanged: (v) => set(() => s.scanHoldSeconds = v.round()),
                 ),
               ]),
+        ],
+      );
+}
+
+/// SOS: where the emergency call goes, at which priority, and what starts it.
+class SosSettings extends StatelessWidget {
+  const SosSettings({super.key});
+
+  static String groupName(Settings s) =>
+      s.sosGssi == null ? tr('Selected talkgroup') : (s.talkgroups.where((t) => t.gssi == s.sosGssi).firstOrNull?.name ?? 'TG ${s.sosGssi}');
+
+  @override
+  Widget build(BuildContext context) => SettingsPage(
+        title: 'SOS',
+        inputs: true,
+        builder: (context, m, s, set) => [
+          Section(
+              header: 'Emergency call',
+              footer: 'Hold the SOS button, or the SOS key of a radio, for 2 seconds: the radio then transmits on the SOS talkgroup without a break until SOS is held for 2 seconds again. '
+                  'With an own SOS talkgroup the radio moves there for the emergency call, and back afterwards. '
+                  'Priority 15 is the TETRA emergency call: the server lets it through everywhere and alerts the dispatchers. 12–14 only interrupt lower calls.',
+              children: [
+                Tile(
+                  title: 'SOS talkgroup',
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(SosSettings.groupName(s), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    Icon(Icons.arrow_drop_down, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ]),
+                  onTap: () async {
+                    final g = await showActions<int>(context, title: 'SOS talkgroup', actions: [
+                      const SheetAction('Selected talkgroup', 0),
+                      for (final t in s.talkgroups) SheetAction(t.name.isEmpty ? 'TG ${t.gssi}' : '${t.name} · ${t.gssi}', t.gssi),
+                    ]);
+                    if (g != null) set(() => s.sosGssi = g == 0 ? null : g);
+                  },
+                ),
+                LabeledSegments<int>(
+                  label: 'SOS priority',
+                  items: {for (final p in Settings.sosPriorities) p: 'P$p'},
+                  value: s.sosPriority,
+                  onChanged: (v) => set(() => s.sosPriority = v),
+                ),
+              ]),
+          Section(header: 'Started by', footer: 'With the button hidden, the alarm bar still shows while SOS is active, and holding it for 2 seconds ends the emergency call.', children: [
+            SwitchRow(title: 'SOS button on the radio screen', value: s.showSosButton, onChanged: (v) => set(() => s.showSosButton = v)),
+            if (defaultTargetPlatform == TargetPlatform.android)
+              SwitchRow(
+                title: 'SOS key of the radio',
+                subtitle: !s.pocPttEnabled
+                    ? 'Needs "Use hardware PTT and knob" under Keys and accessories'
+                    : s.pocCustom
+                        ? (s.pocSosKeyCode == 0 ? 'No key taught yet: Keys and accessories › SOS key: which one' : tr('Key code {0}', [s.pocSosKeyCode]))
+                        : 'The orange key on top: held for 2 seconds it starts the emergency call, and ends it again',
+                value: s.sosKeyEnabled,
+                onChanged: (v) => set(() => s.sosKeyEnabled = v),
+              ),
+          ]),
         ],
       );
 }
