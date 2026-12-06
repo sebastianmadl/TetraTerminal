@@ -23,6 +23,36 @@
   <img src="docs/screenshots/52-messages-unread.png" width="19%" alt="Messages with unread counters">
 </p>
 
+## What's new
+
+### 1.8.2 (2026-12-06)
+
+- Android: one notification instead of two. The location reports (LIP) ride
+  on the live notification's service.
+- Android: the update check runs every time the app starts.
+- Android: in a question with one answer ("Disconnect from the server?") the
+  answer sits in the middle of the sheet.
+
+### 1.8.1 (2026-12-06)
+
+- A dispatcher can end an SOS from the server when the user cannot (Brew
+  extension `emergency-clear`, brew-server 26.12.20 / public 1.22.24 and
+  newer). The app says so, stops transmitting and confirms it.
+- While the SOS key or button is held, a bar on top fills until the
+  emergency call starts. The hold time is a setting, 0.5 to 5 seconds.
+- Fixed: PTT, SOS and loudspeaker buttons behind the tab bar on the iPhone.
+
+### 1.8.0 (2026-12-06)
+
+- SOS as on a real radio: hold to start, hold again to end. While it is on
+  the radio transmits without a break at the emergency priority, with a red
+  alarm bar on every tab.
+- The orange key of the Hytera P60 is the SOS key; on other PoC radios any
+  key can be taught. SOS has its own settings page, with a talkgroup of its
+  own if wanted.
+
+All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
+
 TETRA Terminal runs on iPhones, Android phones and Android PoC radios such as
 the Hytera P60. It connects to a
 [brew-server](https://github.com/ysamouhos/brew-server) and logs in as a

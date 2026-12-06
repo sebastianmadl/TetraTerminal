@@ -11,4 +11,14 @@ void main() {
     expect(cargo, pub);
     expect(userAgent, 'TetraTerminal/$pub');
   });
+
+  test('the current version is on top of the changelog and of the news section in the README', () {
+    final changelog = File('../CHANGELOG.md').readAsStringSync();
+    expect(RegExp(r'^## ([0-9.]+)', multiLine: true).firstMatch(changelog)!.group(1), appVersion);
+    final readme = File('../README.md').readAsStringSync();
+    final news = readme.substring(readme.indexOf("## What's new"));
+    expect(RegExp(r'^### ([0-9.]+)', multiLine: true).firstMatch(news)!.group(1), appVersion,
+        reason: 'add the new version to "What\'s new" in README.md (three newest versions, short)');
+    expect(readme.indexOf("## What's new"), lessThan(readme.indexOf('## What it does')));
+  });
 }
