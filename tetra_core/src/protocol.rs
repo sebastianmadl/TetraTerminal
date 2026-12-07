@@ -81,6 +81,41 @@ pub fn build_emergency_clear_ack(issi: u32, cleared: bool) -> Vec<u8> {
     build_service(SERVICE_EMERGENCY_CLEAR, &serde_json::json!({ "issi": issi, "cleared": cleared }).to_string())
 }
 
+/// Pre-coded status (brew-server extension `status-msg`, docs/Brew-Extensions.md
+/// 12l). The terminal takes the offer with an empty `{}` after `SUB_REGISTER`.
+/// From then on `{"uuid","status","acked"}` names the 16 bit SDS of the same
+/// uuid that follows right after it as a status (ETSI TS 100 392-2 V3.10.1
+/// clauses 14.7.1.11 D-STATUS, 14.7.2.7 U-STATUS, 14.8.34 pre-coded status),
+/// in both directions.
+pub const SERVICE_STATUS_MSG: u8 = 0x2D;
+/// The network's status list for apps: `{"list":[{"value","name","color"}],"dispatch":[…]}`,
+/// after the accept and on every change. Belongs to `status-msg`.
+pub const SERVICE_STATUS_LIST: u8 = 0x2E;
+pub const EXT_STATUS_MSG: &str = "status-msg";
+
+/// Answers of the network to a status, sent as a status from the called
+/// address: 0xFE00 acknowledged, 0xFE01 to 0xFE1F error codes (TCCA TTR 001-01
+/// V7.0.0 clause 11.2, table 11; ETSI has no acknowledgement for a status).
+pub fn is_status_answer(value: u16) -> bool {
+    (0xFE00..=0xFE1F).contains(&value)
+}
+
+/// uuid, status and `acked` of a `SERVICE_STATUS_MSG`. `None` for the accept
+/// (`{}`), broken JSON or a missing / out of range field. Unknown fields are
+/// ignored; a missing `acked` is false.
+pub fn parse_status_msg(json: &str) -> Option<(Uuid, u16, bool)> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let uuid = Uuid::parse_str(v.get("uuid")?.as_str()?).ok()?;
+    let status = u16::try_from(v.get("status")?.as_u64()?).ok()?;
+    let acked = v.get("acked").and_then(|a| a.as_bool()).unwrap_or(false);
+    Some((uuid, status, acked))
+}
+
+/// Names our next SDS (same uuid) as a status. A terminal always sends `acked: false`.
+pub fn build_status_msg(uuid: &Uuid, status: u16) -> Vec<u8> {
+    build_service(SERVICE_STATUS_MSG, &serde_json::json!({ "uuid": uuid.hyphenated().to_string(), "status": status, "acked": false }).to_string())
+}
+
 /// Disconnect causes, ETSI EN 300 392-2 clause 14.8.18 (subset used here).
 pub mod cause {
     pub const NOT_DEFINED: u8 = 0;
@@ -593,5 +628,32 @@ mod tests {
         assert_eq!(parse_emergency_clear(r#"{"issi":"7"}"#), None);
         assert_eq!(parse_emergency_clear(r#"{"issi":99999999999}"#), None);
         assert_eq!(parse_emergency_clear("{broken"), None);
+    }
+
+    #[test]
+    fn status_msg_wire_format_matches_the_spec() {
+        // docs/Brew-Extensions.md 12l: F4 2D, JSON, NUL.
+        let id = Uuid::parse_str("fc906938-91a4-4d1e-bc91-97ea2d9d807e").unwrap();
+        let w = build_status_msg(&id, 0x8002);
+        assert_eq!(&w[..2], &[0xF4, 0x2D]);
+        assert_eq!(*w.last().unwrap(), 0);
+        let Message::Service { kind: SERVICE_STATUS_MSG, json } = parse(&w).unwrap() else { panic!() };
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v, serde_json::json!({"uuid":"fc906938-91a4-4d1e-bc91-97ea2d9d807e","status":32770,"acked":false}));
+        assert_eq!(parse_status_msg(&json), Some((id, 0x8002, false)));
+    }
+
+    #[test]
+    fn status_msg_parse_ignores_unknown_and_rejects_broken() {
+        let id = "fc906938-91a4-4d1e-bc91-97ea2d9d807e";
+        let u = Uuid::parse_str(id).unwrap();
+        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":65024,"acked":true,"x":[1]}}"#)), Some((u, 0xFE00, true)));
+        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":32769}}"#)), Some((u, 0x8001, false)));
+        assert_eq!(parse_status_msg("{}"), None);
+        assert_eq!(parse_status_msg(r#"{"uuid":"nope","status":1}"#), None);
+        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":65536}}"#)), None);
+        assert_eq!(parse_status_msg("{broken"), None);
+        assert!(is_status_answer(0xFE00) && is_status_answer(0xFE05) && is_status_answer(0xFE1F));
+        assert!(!is_status_answer(0xFEFF) && !is_status_answer(0x8001) && !is_status_answer(0xFE20));
     }
 }

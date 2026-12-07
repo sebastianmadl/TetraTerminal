@@ -6,6 +6,7 @@ import '../model/contacts.dart';
 import '../model/settings.dart';
 import '../model/terminal_model.dart';
 import 'messages_screen.dart';
+import 'status_ui.dart';
 import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
 import '../ui/level_meter.dart';
@@ -16,10 +17,13 @@ import 'home_screen.dart';
 /// The radio: who is on air, the levels, the group, who talked last, and PTT
 /// in the thumb zone. Groups are added and edited under Contacts > Groups.
 class TalkgroupsScreen extends StatelessWidget {
-  const TalkgroupsScreen({super.key, this.onManageGroups});
+  const TalkgroupsScreen({super.key, this.onManageGroups, this.onCall});
 
   /// Opens the group list (Contacts > Groups).
   final VoidCallback? onManageGroups;
+
+  /// Call an ISSI back (call back request): the keypad with the number.
+  final void Function(int issi)? onCall;
 
   @override
   Widget build(BuildContext context) {
@@ -35,10 +39,14 @@ class TalkgroupsScreen extends StatelessWidget {
     return TabPage(
       title: title,
       subtitle: m.settings.active.displayName,
+      // Own status (status-msg): under the callsign, a tap sets it.
+      subtitleExtra: m.canSetStatus ? const MyStatusLine() : null,
+      onTitleTap: m.canSetStatus ? () => showStatusSheet(context) : null,
       actions: const [LinkPill()],
       slivers: [
         SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 4, bottom: compact ? 8 : 12), child: tgs.isEmpty ? const NowCard() : GroupPicker(onManageGroups: onManageGroups))),
         if (m.weakConnection) const SliverToBoxAdapter(child: WeakConnectionBanner()),
+        if (m.callbackRequest != null) SliverToBoxAdapter(child: CallbackBanner(onCall: onCall)),
         SliverToBoxAdapter(
           child: _Card(
             padding: compact ? const EdgeInsets.fromLTRB(16, 8, 16, 8) : const EdgeInsets.fromLTRB(16, 12, 16, 12),

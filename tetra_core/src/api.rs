@@ -118,6 +118,14 @@ pub enum AppEvent {
     /// A dispatcher ended our SOS from the server (extension `emergency-clear`).
     /// Switch the SOS off and answer with `ack_emergency_clear`.
     EmergencyCleared { issi: u32, by: Option<String> },
+    /// Pre-coded status (`status-msg`): the network's list
+    /// `{"list":[{"value","name","color"}],"dispatch":[…]}`; replaces the last one.
+    StatusList { json: String },
+    /// A status for our ISSI or a group `to`. `acked`: the network already answered the sender.
+    StatusReceived { from: u32, to: u32, status: u16, acked: bool },
+    /// The network's answer to a status we sent to `from`: 0xFE00 accepted,
+    /// 0xFE05 not reachable, other 0xFE01 to 0xFE1F refused.
+    StatusAnswer { from: u32, code: u16 },
     /// Connection quality after every ping: round trip in ms (`None` = no
     /// answer), pings in a row without an answer, and for the voice received
     /// since the last report: jitter in ms, frames, late frames (more than
@@ -186,6 +194,9 @@ fn convert(e: ClientEvent) -> AppEvent {
         ClientEvent::Networks { json } => AppEvent::Networks { json },
         ClientEvent::GroupAccess { json } => AppEvent::GroupAccess { json },
         ClientEvent::EmergencyCleared { issi, by } => AppEvent::EmergencyCleared { issi, by },
+        ClientEvent::StatusList { json } => AppEvent::StatusList { json },
+        ClientEvent::StatusReceived { from, to, status, acked } => AppEvent::StatusReceived { from, to, status, acked },
+        ClientEvent::StatusAnswer { from, code } => AppEvent::StatusAnswer { from, code },
         ClientEvent::LinkQuality(q) => {
             AppEvent::LinkQuality { rtt_ms: q.rtt_ms, missed: q.missed, jitter_ms: q.jitter_ms, frames: q.frames, late_frames: q.late, stalls: q.stalls }
         }
@@ -339,6 +350,11 @@ impl TetraClient {
     /// Answer to `EmergencyCleared`: whether an SOS was on and is now off.
     pub fn ack_emergency_clear(&self, cleared: bool) {
         self.handle.send(Command::AckEmergencyClear { cleared });
+    }
+    /// A pre-coded status (0x8000 to 0xEFFF from the list, or 0xFE00 as an
+    /// answer) to an ISSI or a group. Only sent when the server offered `status-msg`.
+    pub fn send_status(&self, to: u32, status: u16) {
+        self.handle.send(Command::SendStatus { to, status });
     }
     pub fn shutdown(&self) {
         self.handle.send(Command::Shutdown);

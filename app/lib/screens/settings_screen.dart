@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../model/settings.dart';
+import '../model/status.dart';
 import '../model/terminal_model.dart';
 import '../services/app_update.dart';
 import '../services/call_alert.dart';
@@ -428,6 +429,14 @@ class CallSettings extends StatelessWidget {
                 set(() => s.messageAlert = v);
               },
             ),
+            // Only on a server with status messages (status-msg), or once switched on.
+            if (m.extensions.contains(extStatusMsg) || s.statusAutoAck)
+              SwitchRow(
+                title: 'Acknowledge statuses',
+                subtitle: 'Answers a status sent to you with "acknowledged" (0xFE00)',
+                value: s.statusAutoAck,
+                onChanged: (v) => set(() => s.statusAutoAck = v),
+              ),
           ]),
           Section(
             header: 'Background',

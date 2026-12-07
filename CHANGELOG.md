@@ -9,6 +9,42 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.0 (2026-12-07)
+
+- Status messages (pre-coded status, Brew extension `status-msg`,
+  brew-server 26.12.29 / public 1.22.29 and newer, FlowStation 26.12.19 /
+  public v0.7.5 for D-STATUS at the radio). Only when the server offers it;
+  without the offer nothing changes.
+  - Core: the offer is taken after `SUB_REGISTER` with `SERVICE_STATUS_MSG`
+    `{}` (0x2D, again after every reconnect). `SERVICE_STATUS_LIST` (0x2E) is
+    passed to the app. A `SERVICE_STATUS_MSG` names the 16 bit SDS of the same
+    uuid that follows within 30 s as a status (only if the bits match).
+    `send_status` sends message, `SHORT_TRANSFER` and the 16 bits (big
+    endian) with one new uuid. Answers 0xFE00 to 0xFE1F are matched to the
+    newest status sent to that address within 30 s; one nobody waits for is
+    dropped.
+  - The list comes from the server and is kept per connection profile, so
+    old entries keep their names; "Set status" is offered only after a list
+    came on the current connection and only when it is not empty.
+  - Radio screen: the own status after the profile name under the callsign
+    (dot in the status colour, name). A tap opens "Set status": the list
+    with colours, the target (first dispatch address, or another dispatch
+    address, a talkgroup or any ISSI), and the last status with its state.
+  - Messages: a flag next to "New message" opens the same sheet, and a flag
+    in every conversation sends a status to that peer. A status shows in the
+    conversation as a coloured chip; a sent one with its state (sent,
+    accepted, not reachable, refused).
+  - A received status: in the sender's (or the group's) conversation,
+    unread, with tone and notification like a message, and for five seconds
+    big over the group card (sender, name, ISSI and value). A call back
+    request (0xFEFF, urgent 0xFEFC) stays as a bar on the radio screen with
+    a Call button (opens the keypad with the number) until called or
+    dismissed. Unknown values show as hex (`0x9000`).
+  - Settings > Calls and background > Messages: "Acknowledge statuses" (only shown on a
+    server with `status-msg`, off by default) answers a status to us with
+    0xFE00, never an answer and never a status marked `acked`.
+  *(not yet verified on a device)*
+
 ## 1.8.2 (2026-12-06)
 
 - Android: the update check runs every time the app starts (before: at most

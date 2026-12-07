@@ -276,6 +276,8 @@ class Settings {
 
   /// Tone and notification for a received text message (SDS).
   bool messageAlert = true;
+  /// Answer a status sent to us with 0xFE00 "acknowledged" (status-msg; off by default).
+  bool statusAutoAck = false;
   /// Android: the chosen ring tone (content URI) and its name; null = the phone's ring tone.
   String? ringtoneUri;
   String? ringtoneName;
@@ -432,6 +434,7 @@ class Settings {
       ..liveActivity = j['liveActivity'] ?? true
       ..ringIncoming = j['ringIncoming'] ?? true
       ..messageAlert = j['messageAlert'] ?? true
+      ..statusAutoAck = j['statusAutoAck'] ?? false
       ..ringtoneUri = j['ringtoneUri']
       ..language = j['language']
       ..keyServiceAsked = j['keyServiceAsked'] ?? false
@@ -522,6 +525,7 @@ class Settings {
         'liveActivity': liveActivity,
         'ringIncoming': ringIncoming,
         'messageAlert': messageAlert,
+        'statusAutoAck': statusAutoAck,
         'ringtoneUri': ringtoneUri,
         'language': language,
         'keyServiceAsked': keyServiceAsked,

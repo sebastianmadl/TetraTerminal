@@ -25,6 +25,15 @@
 
 ## What's new
 
+### 1.9.0 (2026-12-07)
+
+- Status messages (pre-coded status) on servers with the Brew extension
+  `status-msg` (brew-server 26.12.29 / public 1.22.29 and newer): the list
+  comes from the server, your own status sits under your callsign on the
+  radio screen, a flag sends one from any conversation. A received status
+  shows big over the group card; a call back request waits with a Call
+  button.
+
 ### 1.8.2 (2026-12-06)
 
 - Android: one notification instead of two. The location reports (LIP) ride
@@ -41,15 +50,6 @@
 - While the SOS key or button is held, a bar on top fills until the
   emergency call starts. The hold time is a setting, 0.5 to 5 seconds.
 - Fixed: PTT, SOS and loudspeaker buttons behind the tab bar on the iPhone.
-
-### 1.8.0 (2026-12-06)
-
-- SOS as on a real radio: hold to start, hold again to end. While it is on
-  the radio transmits without a break at the emergency priority, with a red
-  alarm bar on every tab.
-- The orange key of the Hytera P60 is the SOS key; on other PoC radios any
-  key can be taught. SOS has its own settings page, with a talkgroup of its
-  own if wanted.
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 
@@ -104,6 +104,15 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
   messages, kept across restarts, with a tone, a notification and unread
   counters. When writing you choose subscriber (ISSI) or group (GSSI); in a
   group chat every message shows who sent it.
+- Status messages (pre-coded status) on a server with `status-msg`: the
+  server sends its list (names and colours). Your own status sits after
+  the profile name under your callsign on the radio screen; a tap opens
+  the list and sends it to the dispatcher (the server's first dispatch
+  address), or to another ISSI or group. The flag in Messages and in every
+  conversation sends one there. A status shows in the conversation as a
+  coloured chip with its answer (sent, accepted, not reachable, refused);
+  a received one also shows big over the group card for five seconds, and
+  a call back request stays on the radio screen with a Call button.
 - LIP location reports, sent and received, also in the background, with a
   status line (last fix, last report). PoC radios use the device's own GPS.
 
@@ -164,7 +173,7 @@ The pictures are rendered from the app's code with sample data
 | Savox BTH-101 Bluetooth PTT headset (Android: SPP PTT, SCO audio, volume) | ✅ live-tested |
 | Connection profiles (several servers / ISSIs), passwords in the keychain | ✅ in app |
 | Contacts with search across the RadioID.net list, favourites and speed dial (`*1` on the keypad), call log | ✅ in app |
-| Server extensions when offered: `mni` (Multi Network), `group-access`, `emergency-clear` (a dispatcher ends an SOS) | ✅ in app |
+| Server extensions when offered: `mni` (Multi Network), `group-access`, `emergency-clear` (a dispatcher ends an SOS), `status-msg` (pre-coded status) | ✅ in app |
 | Radio screen with scan hold, level meter, last talkers, refused PTT in the status card | ✅ in app |
 | Voice codec fix (bit-exact ACELP encoder) and audio chain around the codec, see [below](#voice-codec-and-audio-chain) | ✅ in app |
 | iOS: Live Activity, Dynamic Island, widget, background audio, own microphone capture | ✅ in app |
@@ -377,6 +386,25 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
   and the server use the `group-sds` extension. LIP uses PID 0x0A short location
   reports (76 bits), validated against the live Athens beacon in
   brew-server's tests.
+* **Pre-coded status**: a status is a 16 bit number (ETSI TS 100 392-2
+  V3.10.1 clause 14.8.34) and travels over Brew as a 16 bit SDS. When the
+  server offers `status-msg` (docs/Brew-Extensions.md 12l in brew-server),
+  the app takes the offer after `SUB_REGISTER` with an empty
+  `SERVICE_STATUS_MSG` (0x2D, `{}`). The server answers with its list
+  (`SERVICE_STATUS_LIST`, 0x2E: values 0x8000 to 0xEFFF with name and
+  colour, and the dispatch addresses) and again on every change; the app
+  keeps the last list per connection profile and offers "Set status" only
+  after a list came on the current connection. A status in either
+  direction is `SERVICE_STATUS_MSG` `{"uuid","status","acked"}` right before
+  the `SHORT_TRANSFER` and the 16 bit `SDS_TRANSFER` with the same uuid, so
+  the radio's base station sends D-STATUS. The network's answer is a status
+  from the called address (0xFE00 accepted, 0xFE05 not reachable, other
+  0xFE01 to 0xFE1F refused; TCCA TTR 001-01 V7.0.0 clause 11.2): the app
+  matches it to the newest status it sent to that address within 30 s.
+  0xFEFF / 0xFEFC are call back requests. The app answers a status itself
+  only when "Acknowledge statuses" is on (off by default), never an answer
+  and never one marked `acked`. Without the offer (TetraPack, older
+  servers) nothing is sent and a 16 bit SDS stays what it was.
 * **Connection quality** needs nothing from the server and no Brew message:
   the client sends a WebSocket Ping (RFC 6455, 5.5.2) on the Brew connection
   every 10 s, every 2 s while voice runs or the figures are shown, and

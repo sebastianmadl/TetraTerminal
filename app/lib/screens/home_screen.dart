@@ -17,6 +17,7 @@ import '../ui/l10n.dart';
 import '../ui/glass.dart';
 import '../ui/theme.dart';
 import 'calls_screen.dart';
+import 'status_ui.dart';
 import 'connection_ui.dart';
 import 'contacts_screen.dart';
 import 'messages_screen.dart';
@@ -201,10 +202,16 @@ class _HomeScreenState extends State<HomeScreen> {
             context: context,
             removeTop: m.sosActive || m.sosHoldSince != null,
             child: IndexedStack(index: tab, children: [
-        TalkgroupsScreen(onManageGroups: () {
-          setState(() => _tab = 2);
-          _contacts.currentState?.showGroups();
-        }),
+        TalkgroupsScreen(
+          onManageGroups: () {
+            setState(() => _tab = 2);
+            _contacts.currentState?.showGroups();
+          },
+          onCall: (issi) {
+            setState(() => _tab = 1);
+            _calls.currentState?.openKeypad(issi);
+          },
+        ),
         CallsScreen(key: _calls),
         ContactsScreen(key: _contacts, onCall: (issi) {
           setState(() => _tab = 1);
@@ -482,6 +489,8 @@ class NowCard extends StatelessWidget {
       ]);
     }
     final d = m.pttDenied;
+    // A status that came in: said over the card for a few seconds (a refused PTT goes first).
+    if (d == null && m.statusShown != null) return Stack(children: [card, const Positioned.fill(child: StatusOverlay())]);
     if (d == null) return card;
     // PTT refused: for a few seconds the card names who holds the floor
     // (callsign big, ISSI small), or the reason when it was not a busy group.
@@ -843,12 +852,14 @@ class _SosBannerState extends State<SosBanner> with SingleTickerProviderStateMix
 /// Large-title page scaffold used by every tab: title, optional trailing
 /// actions, then content.
 class TabPage extends StatelessWidget {
-  const TabPage({super.key, required this.title, this.subtitle, this.actions = const [], required this.slivers, this.bottom, this.bottomHeight = 150, this.bottomFrosted = false});
+  const TabPage({super.key, required this.title, this.subtitle, this.subtitleExtra, this.onTitleTap, this.actions = const [], required this.slivers, this.bottom, this.bottomHeight = 150, this.bottomFrosted = false});
   final String title;
 
   /// A small second line under the title. A page with one gets a single
   /// pinned header row on every screen size instead of the large title.
   final String? subtitle;
+  final Widget? subtitleExtra;
+  final VoidCallback? onTitleTap;
   final List<Widget> actions;
   final List<Widget> slivers;
   final Widget? bottom;
@@ -876,11 +887,14 @@ class TabPage extends StatelessWidget {
           toolbarHeight: compact ? 56 : 64,
           titleSpacing: Tokens.gutter,
           backgroundColor: apple ? scheme.surface.withValues(alpha: .9) : null,
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          title: GestureDetector(onTap: onTitleTap, child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(tr(title), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: compact ? 20 : 24, fontWeight: apple ? FontWeight.w700 : FontWeight.w500, height: 1.15)),
             if (subtitle!.isNotEmpty)
-              Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: scheme.onSurfaceVariant, height: 1.2)),
-          ]),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: scheme.onSurfaceVariant, height: 1.2))),
+                if (subtitleExtra != null) subtitleExtra!,
+              ]),
+          ])),
           actions: [...actions, SizedBox(width: apple ? 12 : 8)],
         )
       else if (apple)

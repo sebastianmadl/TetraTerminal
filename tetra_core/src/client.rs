@@ -90,6 +90,11 @@ impl VoicePacer {
     }
 }
 const SDS_HEADER_TTL: Duration = Duration::from_secs(10);
+/// How long a `SERVICE_STATUS_MSG` waits for its SDS (the server uses the same 30 s).
+const STATUS_MARK_TTL: Duration = Duration::from_secs(30);
+/// How long after sending a status an answer (0xFE00 to 0xFE1F) from that
+/// address still counts as its answer (Sebastian 2026-12-07: 30 s).
+pub const STATUS_ANSWER_WINDOW: Duration = Duration::from_secs(30);
 
 /// A network by its MNI (MCC 10 bits, MNC 14 bits).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -152,6 +157,16 @@ pub enum ClientEvent {
     /// The app switches its SOS off and answers with
     /// [`Command::AckEmergencyClear`].
     EmergencyCleared { issi: u32, by: Option<String> },
+    /// `SERVICE_STATUS_LIST` (`status-msg`): the network's status list and
+    /// dispatch addresses as JSON; each one replaces the last.
+    StatusList { json: String },
+    /// A pre-coded status for our ISSI or a group (`status-msg`): the 16 bit
+    /// SDS that came right after its `SERVICE_STATUS_MSG`. `acked`: the
+    /// network already answered the sender.
+    StatusReceived { from: u32, to: u32, status: u16, acked: bool },
+    /// The network's answer (0xFE00 to 0xFE1F) from an address we sent a
+    /// status to within [`STATUS_ANSWER_WINDOW`]; matched to the newest one.
+    StatusAnswer { from: u32, code: u16 },
     /// Connection quality, after every ping (see [`crate::quality`]).
     LinkQuality(LinkQuality),
 }
@@ -193,6 +208,8 @@ pub enum Command {
     FastProbe(bool),
     /// Answer to [`ClientEvent::EmergencyCleared`]: whether an SOS was on.
     AckEmergencyClear { cleared: bool },
+    /// A pre-coded status to an ISSI or a group. Sent only with `status-msg`.
+    SendStatus { to: u32, status: u16 },
     Shutdown,
 }
 
@@ -234,6 +251,12 @@ struct Session {
     group_access: bool,
     /// The server offered `emergency-clear` on this connection.
     emergency_clear: bool,
+    /// The server offered `status-msg` on this connection.
+    status_msg: bool,
+    /// SDS uuid -> (status, acked, when) from a `SERVICE_STATUS_MSG`, until its SDS comes.
+    status_marks: HashMap<Uuid, (u16, bool, Instant)>,
+    /// Statuses we sent: (to, when), for matching the network's answer.
+    status_sent: Vec<(u32, Instant)>,
     pinger: Pinger,
     voice_arrival: VoiceArrival,
     fast_probe: bool,
@@ -266,6 +289,9 @@ impl Session {
             mni: false,
             group_access: false,
             emergency_clear: false,
+            status_msg: false,
+            status_marks: HashMap::new(),
+            status_sent: Vec::new(),
             pinger: Pinger::default(),
             voice_arrival: VoiceArrival::default(),
             fast_probe: false,
@@ -319,6 +345,9 @@ impl Session {
         }
         if self.emergency_clear {
             v.push(p::build_service(p::SERVICE_EMERGENCY_CLEAR, "{}"));
+        }
+        if self.status_msg {
+            v.push(p::build_service(p::SERVICE_STATUS_MSG, "{}"));
         }
         v.extend(self.affiliation(p::SUB_AFFILIATE, &self.cfg.groups));
         v
@@ -455,6 +484,16 @@ impl Session {
                     self.out.push(p::build_emergency_clear_ack(self.cfg.issi, cleared));
                 }
             }
+            Command::SendStatus { to, status } => {
+                if self.status_msg {
+                    // Message first, then SHORT_TRANSFER and the 16 bits (big endian) with the same uuid.
+                    let id = Uuid::new_v4();
+                    self.out.push(p::build_status_msg(&id, status));
+                    self.out.push(p::build_short_transfer(&id, self.cfg.issi, to));
+                    self.out.push(p::build_frame(p::FRAME_SDS_TRANSFER, &id, 16, &status.to_be_bytes()));
+                    self.status_sent.push((to, Instant::now()));
+                }
+            }
             Command::Shutdown => return false,
         }
         true
@@ -502,6 +541,13 @@ impl Session {
                     self.emit(ClientEvent::EmergencyCleared { issi, by });
                 }
             }
+            Message::Service { kind: p::SERVICE_STATUS_MSG, json } if self.status_msg => {
+                // Broken JSON (and an echo of the accept) is dropped.
+                if let Some((id, status, acked)) = p::parse_status_msg(json) {
+                    self.status_marks.insert(id, (status, acked, Instant::now()));
+                }
+            }
+            Message::Service { kind: p::SERVICE_STATUS_LIST, json } if self.status_msg => self.emit(ClientEvent::StatusList { json: json.clone() }),
             // The group's network before a GROUP_TX: the GROUP_TX carries that
             // network's GSSI, which is how the app knows the group.
             Message::Service { kind: p::SERVICE_CALL_NETWORK, .. } => {}
@@ -530,6 +576,12 @@ impl Session {
         };
         // Network-level delivery report back toward the originator.
         self.out.push(p::build_frame(p::FRAME_SDS_REPORT, &id, 8, &[0]));
+        // Named as a status: only when the 16 bits are the ones the message named.
+        let named = self.status_marks.remove(&id).filter(|(status, _, _)| data.len() == 2 && u16::from_be_bytes([data[0], data[1]]) == *status);
+        if let Some((status, acked, _)) = named {
+            self.on_status(from, to, status, acked);
+            return;
+        }
         match sds::parse_incoming(data) {
             Some(IncomingSds::Text { pid, text, immediate, message_reference, report_requested }) => {
                 if let (true, Some(mr)) = (report_requested && to == self.cfg.issi, message_reference) {
@@ -547,6 +599,24 @@ impl Session {
             Some(other) => log::debug!("unhandled SDS from {from}: {other:?}"),
             None => {}
         }
+    }
+
+    /// A named status: an answer to one we sent, or a status for the app.
+    fn on_status(&mut self, from: u32, to: u32, status: u16, acked: bool) {
+        if p::is_status_answer(status) {
+            let now = Instant::now();
+            self.status_sent.retain(|(_, t)| now.duration_since(*t) < STATUS_ANSWER_WINDOW);
+            // The newest open status to that address; an answer nobody waits for is dropped.
+            match self.status_sent.iter().rposition(|(a, _)| *a == from) {
+                Some(i) => {
+                    self.status_sent.remove(i);
+                    self.emit(ClientEvent::StatusAnswer { from, code: status });
+                }
+                None => log::debug!("status answer 0x{status:04X} from {from} without an open status"),
+            }
+            return;
+        }
+        self.emit(ClientEvent::StatusReceived { from, to, status, acked });
     }
 
     /// End of our transmission: send the padded tail and everything still
@@ -609,6 +679,8 @@ impl Session {
         let o = self.engine.tick(Instant::now());
         self.apply(o);
         self.sds_headers.retain(|_, (_, _, t)| t.elapsed() < SDS_HEADER_TTL);
+        self.status_marks.retain(|_, (_, _, t)| t.elapsed() < STATUS_MARK_TTL);
+        self.status_sent.retain(|(_, t)| t.elapsed() < STATUS_ANSWER_WINDOW);
     }
 }
 
@@ -632,6 +704,9 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
                 s.mni = offered.iter().any(|e| e == p::EXT_MNI);
                 s.group_access = offered.iter().any(|e| e == p::EXT_GROUP_ACCESS);
                 s.emergency_clear = offered.iter().any(|e| e == p::EXT_EMERGENCY_CLEAR);
+                s.status_msg = offered.iter().any(|e| e == p::EXT_STATUS_MSG);
+                s.status_marks.clear();
+                s.status_sent.clear();
                 s.emit(ClientEvent::Extensions { offered });
                 ws
             }
@@ -867,4 +942,113 @@ mod tests {
         let Message::Service { json, .. } = p::parse(&r[0]).unwrap() else { panic!() };
         assert!(json.contains("\"mnc\":1638"));
     }
+
+    /// What the server sends for a status: the message, then SHORT_TRANSFER and the 16 bits.
+    fn status_in(s: &mut Session, from: u32, to: u32, status: u16, acked: bool) {
+        let id = Uuid::new_v4();
+        let json = serde_json::json!({ "uuid": id.to_string(), "status": status, "acked": acked }).to_string();
+        s.incoming(&p::build_service(p::SERVICE_STATUS_MSG, &json));
+        s.incoming(&p::build_short_transfer(&id, from, to));
+        s.incoming(&p::build_frame(p::FRAME_SDS_TRANSFER, &id, 16, &status.to_be_bytes()));
+    }
+
+    fn plain_16(s: &mut Session, from: u32, to: u32, status: u16) {
+        let id = Uuid::new_v4();
+        s.incoming(&p::build_short_transfer(&id, from, to));
+        s.incoming(&p::build_frame(p::FRAME_SDS_TRANSFER, &id, 16, &status.to_be_bytes()));
+    }
+
+    #[test]
+    fn without_status_msg_nothing_changes() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut s = session(false);
+        s.events = tx;
+        assert!(!kinds(&s.registration()).contains(&(p::CLASS_SERVICE, p::SERVICE_STATUS_MSG)));
+        s.incoming(&p::build_service(p::SERVICE_STATUS_LIST, r#"{"list":[],"dispatch":[9001]}"#));
+        status_in(&mut s, 2040002, 2040001, 0x8001, false);
+        assert!(rx.try_recv().is_err(), "no list, no status without the accept");
+        s.out.clear();
+        s.command(Command::SendStatus { to: 9001, status: 0x8002 });
+        assert!(s.out.is_empty(), "nothing is sent without the offer");
+    }
+
+    #[test]
+    fn with_status_msg_the_offer_is_taken_and_the_list_passed_on() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut s = session(false);
+        s.events = tx;
+        s.status_msg = true;
+        let reg = s.registration();
+        assert_eq!(kinds(&reg), vec![(p::CLASS_SUBSCRIBER, p::SUB_REGISTER), (p::CLASS_SERVICE, p::SERVICE_STATUS_MSG), (p::CLASS_SUBSCRIBER, p::SUB_AFFILIATE)]);
+        assert_eq!(reg[1], [0xF4, 0x2D, 0x7B, 0x7D, 0x00]);
+        let list = r#"{"list":[{"value":32769,"name":"Einsatzbereit","color":"green"}],"dispatch":[9001,9000]}"#;
+        s.incoming(&p::build_service(p::SERVICE_STATUS_LIST, list));
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusList { json: list.into() });
+    }
+
+    #[test]
+    fn a_named_16_bit_sds_arrives_as_a_status() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut s = session(false);
+        s.events = tx;
+        s.status_msg = true;
+        // PDF case 1: a radio sends 0x8001 to the app.
+        status_in(&mut s, 2040002, 2040001, 0x8001, false);
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 2040001, status: 0x8001, acked: false });
+        assert_eq!(s.out.last().unwrap()[..2], [p::CLASS_FRAME, p::FRAME_SDS_REPORT], "the SDS is still confirmed to the network");
+        // Case 2: to group 91, already answered by the station.
+        status_in(&mut s, 2040002, 91, 0x8003, true);
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 91, status: 0x8003, acked: true });
+        // Plain 16 bits, a broken message, and bits that differ from the message are no status.
+        plain_16(&mut s, 2040002, 2040001, 0x8001);
+        s.incoming(&p::build_service(p::SERVICE_STATUS_MSG, "{broken"));
+        let id = Uuid::new_v4();
+        s.incoming(&p::build_status_msg(&id, 0x8001));
+        s.incoming(&p::build_short_transfer(&id, 2040002, 2040001));
+        s.incoming(&p::build_frame(p::FRAME_SDS_TRANSFER, &id, 16, &0x8002u16.to_be_bytes()));
+        assert!(rx.try_recv().is_err());
+        assert!(s.status_marks.is_empty(), "every mark is used up by its SDS");
+        // A callback request is a status like any other for the app.
+        status_in(&mut s, 2040002, 2040001, 0xFEFF, false);
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 2040001, status: 0xFEFF, acked: false });
+    }
+
+    #[test]
+    fn send_status_goes_out_as_message_header_and_16_bits_with_one_uuid() {
+        let mut s = session(false);
+        s.status_msg = true;
+        s.command(Command::SendStatus { to: 2040002, status: 0x8002 });
+        assert_eq!(kinds(&s.out), vec![(p::CLASS_SERVICE, p::SERVICE_STATUS_MSG), (p::CLASS_CALL_CONTROL, p::CALL_SHORT_TRANSFER), (p::CLASS_FRAME, p::FRAME_SDS_TRANSFER)]);
+        let Message::Service { json, .. } = p::parse(&s.out[0]).unwrap() else { panic!() };
+        let (uuid, status, acked) = p::parse_status_msg(&json).unwrap();
+        assert_eq!((status, acked), (0x8002, false));
+        let Message::CallControl { id, payload: CallPayload::ShortTransfer { source, destination, .. }, .. } = p::parse(&s.out[1]).unwrap() else { panic!() };
+        assert_eq!((id, source, destination), (uuid, 2040001, 2040002));
+        assert_eq!(p::parse(&s.out[2]).unwrap(), Message::Frame { kind: p::FRAME_SDS_TRANSFER, id: uuid, length_bits: 16, data: vec![0x80, 0x02] });
+    }
+
+    #[test]
+    fn answers_are_matched_to_the_newest_open_status_to_that_address() {
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let mut s = session(false);
+        s.events = tx;
+        s.status_msg = true;
+        s.command(Command::SendStatus { to: 9001, status: 0x8001 });
+        s.command(Command::SendStatus { to: 9001, status: 0x8002 });
+        // From another address, or one nobody waits for: dropped.
+        status_in(&mut s, 2040009, 2040001, 0xFE05, false);
+        assert!(rx.try_recv().is_err());
+        status_in(&mut s, 9001, 2040001, 0xFE00, false);
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusAnswer { from: 9001, code: 0xFE00 });
+        status_in(&mut s, 9001, 2040001, 0xFE05, false);
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusAnswer { from: 9001, code: 0xFE05 });
+        status_in(&mut s, 9001, 2040001, 0xFE00, false);
+        assert!(rx.try_recv().is_err(), "both statuses are answered");
+        // Older than the window: no longer matched.
+        s.command(Command::SendStatus { to: 9001, status: 0x8001 });
+        s.status_sent[0].1 -= STATUS_ANSWER_WINDOW + Duration::from_secs(1);
+        status_in(&mut s, 9001, 2040001, 0xFE00, false);
+        assert!(rx.try_recv().is_err());
+    }
 }
+

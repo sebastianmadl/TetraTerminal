@@ -8,6 +8,7 @@ import '../model/terminal_model.dart';
 import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
 import '../ui/theme.dart';
+import 'status_ui.dart';
 import 'home_screen.dart';
 
 String _time(BuildContext context, DateTime t) {
@@ -42,6 +43,12 @@ class MessagesScreen extends StatelessWidget {
     return TabPage(
       title: 'Messages',
       actions: [
+        if (m.canSetStatus)
+          IconButton(
+            tooltip: tr('Set status'),
+            icon: Icon(pick(context, Icons.flag_outlined, CupertinoIcons.flag)),
+            onPressed: () => showStatusSheet(context),
+          ),
         IconButton(
           tooltip: tr('New message'),
           icon: Icon(pick(context, Icons.edit_outlined, CupertinoIcons.square_pencil)),
@@ -80,7 +87,7 @@ class MessagesScreen extends StatelessWidget {
                       child: Icon(isGroup(p) ? CupertinoIcons.person_3_fill : CupertinoIcons.person_fill, size: 20, color: isGroup(p) ? Colors.white : scheme.onSurfaceVariant),
                     ),
                     title: label(p),
-                    subtitle: '${last.outgoing ? '${tr('You')}: ' : last.group && last.from != null ? '${m.nameOf(last.from!)}: ' : ''}${last.text}',
+                    subtitle: '${last.outgoing ? '${tr('You')}: ' : last.group && last.from != null ? '${m.nameOf(last.from!)}: ' : ''}${last.statusValue != null ? '${tr('Status')}: ${m.statusName(last.statusValue!)}' : last.text}',
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       if (m.locations[p] != null) Icon(CupertinoIcons.location_solid, size: 14, color: scheme.outline),
                       const SizedBox(width: 4),
@@ -315,6 +322,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
             itemCount: msgs.length,
             itemBuilder: (_, i) {
               final msg = msgs[msgs.length - 1 - i];
+              if (msg.isStatus) {
+                final prevSame = i + 1 < msgs.length ? msgs[msgs.length - 2 - i] : null;
+                final showSender = group && !msg.outgoing && msg.from != null && (prevSame == null || prevSame.outgoing || prevSame.from != msg.from);
+                return StatusBubble(msg: msg, sender: showSender ? m.nameOf(msg.from!) : null);
+              }
               final fg = msg.outgoing ? Colors.white : scheme.onSurface;
               // In a group: the sender above each received message, once per run.
               final prev = i + 1 < msgs.length ? msgs[msgs.length - 2 - i] : null;
@@ -376,6 +388,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              // Status to this conversation (status-msg).
+              if (m.canSetStatus)
+                IconButton(
+                  tooltip: tr('Send status'),
+                  icon: Icon(CupertinoIcons.flag, color: scheme.outline),
+                  onPressed: () => showStatusSheet(context, to: widget.peer),
+                ),
               IconButton(
                 tooltip: tr(_flash ? 'Flash message on' : 'Send as flash (immediate) message'),
                 icon: Icon(_flash ? CupertinoIcons.bolt_fill : CupertinoIcons.bolt, color: _flash ? Tokens.emergency : scheme.outline),

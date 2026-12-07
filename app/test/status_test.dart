@@ -1,0 +1,245 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tetra_terminal/model/settings.dart';
+import 'package:tetra_terminal/model/status.dart';
+import 'package:tetra_terminal/model/terminal_model.dart';
+import 'package:tetra_terminal/screens/home_screen.dart';
+import 'package:tetra_terminal/screens/messages_screen.dart';
+import 'package:tetra_terminal/screens/status_ui.dart';
+import 'package:tetra_terminal/screens/talkgroups_screen.dart';
+import 'package:tetra_terminal/src/rust/api.dart';
+import 'package:tetra_terminal/ui/l10n.dart';
+import 'package:tetra_terminal/ui/theme.dart';
+
+const _list = '{"list":[{"value":32769,"name":"Einsatzbereit","color":"green"},'
+    '{"value":32770,"name":"Auf Anfahrt","color":"blue"}],"dispatch":[9001,9000]}';
+
+TerminalModel _model({bool offered = true, bool list = true}) {
+  SharedPreferences.setMockInitialValues({});
+  final m = TerminalModel(Settings()
+    ..issi = 2320997
+    ..name = 'OE1SXM'
+    ..messageAlert = false
+    ..talkgroups = [Talkgroup(91, '91 WW')]
+    ..selectedGssi = 91)
+    ..link = LinkState.online;
+  m.contacts.radioIdForTest = {2635277: (callsign: 'DA6HFS', firstName: 'Holger')};
+  if (offered) m.handleEvent(const AppEvent.extensions(offered: ['emergency-clear', 'status-msg']));
+  if (offered && list) m.handleEvent(const AppEvent.statusList(json: _list));
+  return m;
+}
+
+Widget _app(TerminalModel m, Widget home) => ChangeNotifierProvider.value(
+      value: m,
+      child: MaterialApp(theme: buildTheme(Brightness.dark), home: home),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  for (final ch in ['com.llfbandit.record/messages', 'flutter_pcm_sound/methods', 'dev.fluttercommunity.plus/wakelock_plus']) {
+    messenger.setMockMethodCallHandler(MethodChannel(ch), (_) async => null);
+  }
+  tearDown(() => L.current = 'en');
+
+  test('the list: bad entries are skipped, unknown colours are none, broken JSON is no list', () {
+    final l = StatusList.parse('{"list":[{"value":32769,"name":"A","color":"pink","x":1},{"value":1,"name":"too low"},'
+        '{"value":61440,"name":"too high"},{"value":32770,"name":"  "},{"value":32771,"name":"${'x' * 50}"}],"dispatch":[9001,"9",0],"new":true}')!;
+    expect(l.entries.map((e) => e.value), [0x8001, 0x8003]);
+    expect(l.entries.first.color, StatusColor.none);
+    expect(l.entries.last.name.length, 40);
+    expect(l.dispatch, [9001]);
+    expect(StatusList.parse('{broken'), isNull);
+    expect(StatusList.parse('{}')!.isEmpty, isTrue);
+  });
+
+  test('"Set status" only with the offer, a list on this connection, and a non-empty list', () {
+    expect(_model(offered: false).canSetStatus, isFalse);
+    expect(_model(list: false).canSetStatus, isFalse);
+    final m = _model();
+    expect(m.canSetStatus, isTrue);
+    m.handleEvent(const AppEvent.statusList(json: '{"list":[],"dispatch":[9001]}'));
+    expect(m.canSetStatus, isFalse, reason: 'an empty list hides it');
+    m.handleEvent(const AppEvent.statusList(json: _list));
+    // Reconnect: the names stay, "Set status" waits for the new list.
+    m.handleEvent(const AppEvent.connecting());
+    m.handleEvent(const AppEvent.connected());
+    expect(m.canSetStatus, isFalse);
+    expect(m.statusName(0x8002), 'Auf Anfahrt');
+    m.handleEvent(const AppEvent.statusList(json: _list));
+    expect(m.canSetStatus, isTrue);
+    m.handleEvent(const AppEvent.statusList(json: '{nope'));
+    expect(m.statusList.entries, hasLength(2), reason: 'a broken list changes nothing');
+  });
+
+  test('names: list, reserved values, otherwise hex', () {
+    final m = _model();
+    expect(m.statusName(0x8001), 'Einsatzbereit');
+    expect(m.statusName(0x9000), '0x9000');
+    expect(m.statusName(0xFEFF), 'Call back request');
+    expect(m.statusName(0xFE05), 'Not reachable');
+    expect(m.statusName(0xFE07), 'Refused');
+    L.current = 'de';
+    expect(m.statusName(0xFEFC), 'Dringende Rückrufbitte');
+  });
+
+  test('sending files the status in its conversation and makes it the own status', () {
+    final m = _model();
+    final sent = <(int, int)>[];
+    m.statusSink = (to, s) => sent.add((to, s));
+    m.sendStatus(9001, 0x8002);
+    expect(sent, [(9001, 0x8002)]);
+    expect(m.myStatus!.statusValue, 0x8002);
+    expect(m.myStatus!.peer, 9001);
+    expect(m.myStatus!.statusState, StatusState.sent);
+    m.handleEvent(const AppEvent.connecting());
+    m.sendStatus(9001, 0x8001);
+    expect(sent, hasLength(1), reason: 'not without a list on this connection');
+  });
+
+  test('answers: accepted, not reachable, refused; only from that address and within 30 s', () {
+    final m = _model();
+    m.statusSink = (_, __) {};
+    m.sendStatus(9001, 0x8001);
+    m.handleEvent(const AppEvent.statusAnswer(from: 9002, code: statusAck));
+    expect(m.myStatus!.statusState, StatusState.sent);
+    m.handleEvent(const AppEvent.statusAnswer(from: 9001, code: statusAck));
+    expect(m.myStatus!.statusState, StatusState.accepted);
+    m.sendStatus(2635277, 0x8002);
+    m.handleEvent(const AppEvent.statusAnswer(from: 2635277, code: statusNotReachable));
+    expect(m.myStatus!.statusState, StatusState.unreachable);
+    m.sendStatus(2635277, 0x8001);
+    m.handleEvent(const AppEvent.statusAnswer(from: 2635277, code: 0xFE07));
+    expect(m.myStatus!.statusState, StatusState.refused);
+    // Too late: an old status keeps "sent".
+    m.messages.add(ChatMessage(peer: 9000, outgoing: true, text: '', status: MsgStatus.sent, statusValue: 0x8001, time: DateTime.now().subtract(const Duration(seconds: 31))));
+    m.handleEvent(const AppEvent.statusAnswer(from: 9000, code: statusAck));
+    expect(m.messages.last.statusState, StatusState.sent);
+  });
+
+  testWidgets('a status for us: in the sender\'s conversation, unread, big over the card for 5 s', (t) async {
+    final m = _model();
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: false));
+    final msg = m.messages.last;
+    expect((msg.peer, msg.statusValue, msg.unread, msg.group), (2635277, 0x8001, true, false));
+    expect(m.statusShown?.status, 0x8001);
+    await t.pumpWidget(_app(m, const Scaffold(body: Column(children: [NowCard()]))));
+    expect(find.byKey(const ValueKey('status-shown')), findsOneWidget);
+    expect(find.text('Einsatzbereit'), findsOneWidget);
+    expect(find.text('Status from DA6HFS'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5, milliseconds: 100));
+    expect(find.byKey(const ValueKey('status-shown')), findsNothing);
+    // To a group: filed under the group with the sender.
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x9000, acked: true));
+    expect((m.messages.last.peer, m.messages.last.from, m.messages.last.group), (91, 2635277, true));
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a call back request waits on the Radio tab until called or dismissed', (t) async {
+    final m = _model();
+    int? called;
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: statusCallback, acked: false));
+    expect(m.statusShown, isNull);
+    expect(m.callbackRequest?.from, 2635277);
+    await t.pumpWidget(_app(m, Scaffold(body: TalkgroupsScreen(onCall: (i) => called = i))));
+    expect(find.byKey(const ValueKey('callback-request')), findsOneWidget);
+    await t.tap(find.text('Call'));
+    await t.pump();
+    expect(called, 2635277);
+    expect(find.byKey(const ValueKey('callback-request')), findsNothing);
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: statusCallbackUrgent, acked: false));
+    await t.pump();
+    expect(find.text('Urgent call back request'), findsOneWidget);
+    await t.tap(find.byTooltip('Dismiss'));
+    await t.pump();
+    expect(m.callbackRequest, isNull);
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  test('acknowledging is off by default, never for answers, acked statuses or groups', () {
+    final m = _model();
+    final sent = <(int, int)>[];
+    m.statusSink = (to, s) => sent.add((to, s));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: false));
+    expect(sent, isEmpty);
+    m.settings.statusAutoAck = true;
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x8001, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0xFE07, acked: false));
+    expect(sent, isEmpty);
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: false));
+    expect(sent, [(2635277, statusAck)]);
+    expect(m.messages.where((x) => x.outgoing), isEmpty, reason: 'the acknowledgement is no own status');
+  });
+
+  test('status messages and their answers are stored; the list per connection profile', () async {
+    final msg = ChatMessage(peer: 9001, outgoing: true, text: '', status: MsgStatus.delivered, statusValue: 0x8002)..statusAnswer = statusAck;
+    final back = ChatMessage.fromJson(jsonDecode(jsonEncode(msg.toJson())) as Map<String, dynamic>);
+    expect((back.statusValue, back.statusAnswer, back.statusState), (0x8002, statusAck, StatusState.accepted));
+    final m = _model();
+    await Future<void>.delayed(Duration.zero);
+    final key = 'status.v1.${m.settings.activeId}';
+    expect(StatusList.parse((await SharedPreferences.getInstance()).getString(key)!)!.entries, hasLength(2));
+    m.statusList = const StatusList();
+    await m.loadStatusList();
+    expect(m.statusName(0x8001), 'Einsatzbereit');
+  });
+
+  testWidgets('variant A: own status under the callsign, a tap opens the list, a tap sends to the first dispatch address', (t) async {
+    final m = _model(list: false);
+    final sent = <(int, int)>[];
+    m.statusSink = (to, s) => sent.add((to, s));
+    await t.pumpWidget(_app(m, const Scaffold(body: TalkgroupsScreen())));
+    expect(find.byKey(const ValueKey('my-status')), findsNothing, reason: 'nothing without the list');
+    m.handleEvent(const AppEvent.statusList(json: _list));
+    await t.pump();
+    expect(find.text('Set status'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('my-status')));
+    await t.pumpAndSettle();
+    expect(find.byType(StatusSheet), findsOneWidget);
+    expect(find.text('Dispatch · 9001'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('status-32770')));
+    await t.pumpAndSettle();
+    expect(sent, [(9001, 0x8002)]);
+    expect(find.byType(StatusSheet), findsNothing);
+    expect(find.text('Auf Anfahrt'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('variant C: the flag in a conversation sends to that peer, the status shows as a chip', (t) async {
+    final m = _model();
+    final sent = <(int, int)>[];
+    m.statusSink = (to, s) => sent.add((to, s));
+    await t.pumpWidget(_app(m, const ConversationScreen(peer: 2635277, title: 'DA6HFS')));
+    await t.tap(find.byTooltip('Send status'));
+    await t.pumpAndSettle();
+    expect(find.text('DA6HFS · 2635277'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('status-32769')));
+    await t.pumpAndSettle();
+    expect(sent, [(2635277, 0x8001)]);
+    expect(find.byType(StatusBubble), findsOneWidget);
+    m.handleEvent(const AppEvent.statusAnswer(from: 2635277, code: statusNotReachable));
+    await t.pump();
+    expect(find.text('not reachable'), findsOneWidget);
+    // No offer: no flag.
+    m.handleEvent(const AppEvent.connecting());
+    await t.pump();
+    expect(find.byTooltip('Send status'), findsNothing);
+    await t.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('the Messages tab has the flag only with status-msg', (t) async {
+    final m = _model(offered: false);
+    await t.pumpWidget(_app(m, const Scaffold(body: MessagesScreen())));
+    expect(find.byTooltip('Set status'), findsNothing);
+    m.handleEvent(const AppEvent.extensions(offered: ['status-msg']));
+    m.handleEvent(const AppEvent.statusList(json: _list));
+    await t.pump();
+    expect(find.byTooltip('Set status'), findsOneWidget);
+  });
+}

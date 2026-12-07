@@ -22,6 +22,7 @@ import '../services/tx_capture_store.dart';
 import '../src/rust/api.dart';
 import 'contacts.dart';
 import 'settings.dart';
+import 'status.dart';
 
 enum LinkState { offline, connecting, online }
 
@@ -62,7 +63,7 @@ enum GroupAccess { open, listen, refused }
 enum MsgStatus { sending, sent, networkAccepted, delivered, failed, received }
 
 class ChatMessage {
-  ChatMessage({required this.peer, required this.outgoing, required this.text, required this.status, this.localId, this.immediate = false, this.group = false, this.from, DateTime? time})
+  ChatMessage({required this.peer, required this.outgoing, required this.text, required this.status, this.localId, this.immediate = false, this.group = false, this.from, this.statusValue, DateTime? time})
       : time = time ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -75,6 +76,8 @@ class ChatMessage {
         if (unread) 'u': true,
         if (group) 'g': true,
         if (from != null) 'f': from,
+        if (statusValue != null) 'sv': statusValue,
+        if (statusAnswer != null) 'sa': statusAnswer,
       };
 
   /// A stored message. One that was still being sent when the app closed
@@ -89,8 +92,11 @@ class ChatMessage {
       immediate: j['i'] as bool? ?? false,
       group: j['g'] as bool? ?? false,
       from: j['f'] as int?,
+      statusValue: j['sv'] as int?,
       time: DateTime.fromMillisecondsSinceEpoch(j['t'] as int? ?? 0),
-    )..unread = j['u'] as bool? ?? false;
+    )
+      ..unread = j['u'] as bool? ?? false
+      ..statusAnswer = j['sa'] as int?;
   }
 
   final int peer; // ISSI or GSSI of the conversation
@@ -98,6 +104,10 @@ class ChatMessage {
   final bool group;
   /// Sender of a received group message (in a private chat it is [peer]).
   final int? from;
+  /// A pre-coded status (`status-msg`) instead of a text.
+  final int? statusValue;
+  /// The network's answer to a status we sent (0xFE00 to 0xFE1F), once it came.
+  int? statusAnswer;
   final bool outgoing;
   final String text;
   final bool immediate;
@@ -107,6 +117,9 @@ class ChatMessage {
 
   /// A received message the user has not seen in its conversation yet.
   bool unread = false;
+
+  bool get isStatus => statusValue != null;
+  StatusState get statusState => statusStateOf(statusAnswer);
 }
 
 /// A network the server links to (Multi Network, `SERVICE_NETWORKS`).
@@ -186,6 +199,128 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   /// Brew extensions the server offered on the current connection.
   List<String> extensions = const [];
   bool get multiNetwork => extensions.contains('mni');
+
+  // ───────── pre-coded status (`status-msg`) ─────────
+
+  /// The server's status list, kept per connection profile so old entries
+  /// keep their names offline. Replaced by every list the server sends.
+  StatusList statusList = const StatusList();
+
+  /// A list came on the current connection: only then is "Set status" offered.
+  bool statusListFresh = false;
+
+  /// "Set status" is on offer: the server offered `status-msg`, sent its list
+  /// on this connection, and the list is not empty.
+  bool get canSetStatus => link == LinkState.online && extensions.contains(extStatusMsg) && statusListFresh && !statusList.isEmpty;
+
+  /// The last status we sent (from the list), with its message for the state.
+  ChatMessage? get myStatus => messages.reversed.where((m) => m.outgoing && m.isStatus && isUserStatus(m.statusValue!)).firstOrNull;
+
+  /// Name of a status: from the list, the reserved ones by meaning, else hex.
+  String statusName(int v) {
+    final e = statusList.entry(v);
+    if (e != null) return e.name;
+    return switch (v) {
+      statusEmergency => tr('Emergency'),
+      statusCallback => tr('Call back request'),
+      statusCallbackUrgent => tr('Urgent call back request'),
+      statusAck => tr('Acknowledged'),
+      statusNotReachable => tr('Not reachable'),
+      _ when isStatusAnswer(v) => tr('Refused'),
+      _ => statusHex(v),
+    };
+  }
+
+  /// A status that came in, shown over the status card for [statusShowTime].
+  ({int from, int to, int status, DateTime at})? statusShown;
+  Timer? _statusShownTimer;
+  static const statusShowTime = Duration(seconds: 5);
+
+  /// A call back request that waits for the user (until called or dismissed).
+  ({int from, bool urgent, DateTime at})? callbackRequest;
+
+  void dismissCallback() {
+    callbackRequest = null;
+    notifyListeners();
+  }
+
+  /// Test hook: takes outgoing statuses instead of the core.
+  @visibleForTesting
+  void Function(int to, int status)? statusSink;
+
+  void _sendStatus(int to, int status) {
+    final sink = statusSink;
+    if (sink != null) return sink(to, status);
+    _client?.sendStatus(to: to, status: status);
+  }
+
+  /// Sends [status] to [to] (ISSI or GSSI) and files it in that conversation.
+  void sendStatus(int to, int status) {
+    if (!canSetStatus) return;
+    HapticFeedback.selectionClick();
+    messages.add(ChatMessage(peer: to, outgoing: true, text: '', status: MsgStatus.sent, statusValue: status, group: isGroupPeer(to)));
+    _messagesChanged();
+    // As with a text: the position first, so the network knows where the status comes from.
+    if (settings.lipEnabled && settings.lipOnMessage && settings.lipDestination > 0) location.sendNow(LipReason.user);
+    _sendStatus(to, status);
+    unawaited(_saveStatusList());
+    notifyListeners();
+  }
+
+  void _statusReceived(int from, int to, int status, bool acked) {
+    final peer = to == settings.issi ? from : to;
+    messages.add(ChatMessage(peer: peer, outgoing: false, text: '', status: MsgStatus.received, statusValue: status, group: peer != from, from: from)
+      ..unread = openConversation != peer);
+    _messagesChanged();
+    if (isCallbackRequest(status) && to == settings.issi) {
+      callbackRequest = (from: from, urgent: status == statusCallbackUrgent, at: DateTime.now());
+    } else {
+      statusShown = (from: from, to: to, status: status, at: DateTime.now());
+      _statusShownTimer?.cancel();
+      _statusShownTimer = Timer(statusShowTime, () {
+        statusShown = null;
+        notifyListeners();
+      });
+    }
+    HapticFeedback.mediumImpact();
+    if (settings.messageAlert) {
+      final group = settings.talkgroups.where((t) => t.gssi == peer).firstOrNull;
+      final sender = nameOf(from);
+      unawaited(callAlert.message(peer: peer, title: group != null ? '$sender · ${group.name}' : sender, text: '${tr('Status')}: ${statusName(status)}'));
+    }
+    // Acknowledge only when the user wants it, never an answer, never when the
+    // network answered already, and only for a status to us (TTR 001-01 11.2).
+    if (settings.statusAutoAck && !acked && !isStatusAnswer(status) && to == settings.issi) _sendStatus(from, statusAck);
+  }
+
+  void _statusAnswer(int from, int code) {
+    final cutoff = DateTime.now().subtract(statusAnswerWindow);
+    final m = messages.reversed.where((m) => m.outgoing && m.isStatus && m.peer == from && m.statusAnswer == null && m.time.isAfter(cutoff)).firstOrNull;
+    if (m == null) return;
+    m.statusAnswer = code;
+    m.status = code == statusAck ? MsgStatus.delivered : MsgStatus.failed;
+    _messagesChanged();
+  }
+
+  /// How long an answer still belongs to a status (the core uses the same).
+  static const statusAnswerWindow = Duration(seconds: 30);
+
+  String get _statusKey => 'status.v1.${settings.activeId}';
+
+  Future<void> loadStatusList() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_statusKey);
+      statusList = (raw == null ? null : StatusList.parse(raw)) ?? const StatusList();
+    } catch (_) {
+      statusList = const StatusList();
+    }
+  }
+
+  Future<void> _saveStatusList() async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(_statusKey, jsonEncode(statusList.toJson()));
+    } catch (_) {}
+  }
 
   /// Group access from the server (`group-access`): groups that are not open
   /// to us, and with managed talkgroups the listed ones (null = not managed).
@@ -433,6 +568,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     await contacts.load();
     await callLog.load();
     await loadMessages();
+    await loadStatusList();
     unawaited(contacts.startRadioId());
     audio.speaker = settings.speakerOut;
     // Switched on the iOS call screen: the in-app buttons and the setting follow.
@@ -725,6 +861,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     _closeLog();
     groupAccess = const {};
     managedGroups = null;
+    statusListFresh = false;
     final shown = callAlert.shown;
     if (shown != null) unawaited(callAlert.ended(shown));
     _callMuted = false;
@@ -817,6 +954,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         return; // no rebuild per audio frame
       case AppEvent_Connecting():
         link = LinkState.connecting;
+        // A new connection: "Set status" waits for its list.
+        statusListFresh = false;
       case AppEvent_Connected():
         link = LinkState.online;
         lastError = null;
@@ -935,6 +1074,16 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         managedGroups = listed;
       case AppEvent_EmergencyCleared():
         _emergencyCleared();
+      case AppEvent_StatusList(:final json):
+        final l = StatusList.parse(json);
+        if (l == null) return;
+        statusList = l;
+        statusListFresh = true;
+        unawaited(_saveStatusList());
+      case AppEvent_StatusReceived(:final from, :final to, :final status, :final acked):
+        _statusReceived(from, to, status, acked);
+      case AppEvent_StatusAnswer(:final from, :final code):
+        _statusAnswer(from, code);
       case AppEvent_SubscriberProfiles():
         break;
       case AppEvent_LinkQuality(:final rttMs, :final missed, :final jitterMs, :final frames, :final lateFrames, :final stalls):
@@ -1396,6 +1545,9 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     locations.clear();
     await settings.save();
     await loadMessages();
+    statusListFresh = false;
+    callbackRequest = null;
+    await loadStatusList();
     if (settings.isConfigured) {
       await connect();
     } else {
