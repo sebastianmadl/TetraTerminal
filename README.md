@@ -25,6 +25,13 @@
 
 ## What's new
 
+### 1.9.2 (2026-12-07)
+
+- When the dispatcher assigns you a new status, a Hytera PoC radio (P60)
+  lights its top LED orange for 5 seconds and the device vibrates. The
+  message tone plays as for every received status (Android, PoC and iPhone;
+  Settings > Calls and background > Messages).
+
 ### 1.9.1 (2026-12-07)
 
 - A status the dispatcher assigns to you from the server becomes your own
@@ -41,14 +48,6 @@
   radio screen, a flag sends one from any conversation. A received status
   shows big over the group card; a call back request waits with a Call
   button.
-
-### 1.8.2 (2026-12-06)
-
-- Android: one notification instead of two. The location reports (LIP) ride
-  on the live notification's service.
-- Android: the update check runs every time the app starts.
-- Android: in a question with one answer ("Disconnect from the server?") the
-  answer sits in the middle of the sheet.
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 

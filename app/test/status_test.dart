@@ -194,6 +194,32 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('a status assigned by the dispatcher lights the PoC LED orange for 5 s', (t) async {
+    final m = _model();
+    m.settings.pocPttEnabled = true;
+    expect(m.ledState, 'off');
+    // From a radio, to a group, a reserved value: no notice.
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 91, status: 0x8002, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: statusCallback, acked: true));
+    expect((m.statusAssigned, m.ledState), (false, 'off'));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: true));
+    expect((m.statusAssigned, m.ledState), (true, 'notice'));
+    await t.pump(const Duration(seconds: 4));
+    expect(m.ledState, 'notice');
+    // A second one starts the 5 s again.
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8001, acked: true));
+    await t.pump(const Duration(seconds: 4));
+    expect(m.ledState, 'notice');
+    await t.pump(const Duration(seconds: 2));
+    expect((m.statusAssigned, m.ledState), (false, 'off'));
+    // Radio buttons off: the LED is not ours.
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: true));
+    m.settings.pocPttEnabled = false;
+    expect(m.ledState, 'off');
+    await t.pump(const Duration(seconds: 6));
+  });
+
   test('a status to us is acknowledged with 0xFE00 unless switched off; never answers, acked statuses or groups', () {
     final m = _model();
     final sent = <(int, int)>[];

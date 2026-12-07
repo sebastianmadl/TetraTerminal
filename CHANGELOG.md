@@ -9,6 +9,18 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.2 (2026-12-07)
+
+- A status the dispatcher assigns to the app (the one that becomes the own
+  status since 1.9.1) is now hard to miss: on a Hytera PoC radio (P60) with
+  "Radio buttons" on, the top LED shows the firmware's call hold pattern
+  (LED id 18, the one HyTalk shows between two overs of a call: orange) for
+  5 seconds, and the device vibrates. Transmit (red) and receive (green)
+  win while a call runs. The tone is the message tone that every received
+  status already plays when "Notify on new messages" is on (Android, PoC radios and
+  iPhone; a notification with sound while the app is not on screen).
+  *(LED colour not yet verified on a device)*
+
 ## 1.9.1 (2026-12-07)
 
 - A status the dispatcher sends from the server (SDS Center > Status; its

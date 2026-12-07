@@ -209,13 +209,14 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     private var ledOn = 0
 
     /**
-     * Shows transmit ("tx") / receive ("rx") on the radio's status LED, "off"
+     * Shows transmit ("tx") / receive ("rx") / a notice ("notice", the
+     * firmware's call hold pattern: orange) on the radio's status LED, "off"
      * otherwise. Uses the vendor's settings manager of Hytera PoC firmware
      * through reflection; returns false where that does not exist or refuses.
      */
     private fun setLed(state: String): Boolean {
         if (ledUnavailable) return false
-        val want = when (state) { "tx" -> LED_POC_SEND; "rx" -> LED_POC_RECEIVE; else -> 0 }
+        val want = when (state) { "tx" -> LED_POC_SEND; "rx" -> LED_POC_RECEIVE; "notice" -> LED_POC_CALL_HOLD; else -> 0 }
         return try {
             if (ledSet == null) {
                 val cls = Class.forName("com.dream.autosdk.UserSettingManager")
@@ -368,6 +369,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         }
 
         // LED modes of the vendor settings manager.
+        private const val LED_POC_CALL_HOLD = 18
         private const val LED_POC_SEND = 19
         private const val LED_POC_RECEIVE = 20
     }

@@ -282,10 +282,12 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
 
   void _statusReceived(int from, int to, int status, bool acked) {
     final peer = to == settings.issi ? from : to;
+    // From the dispatcher to us: that is our status now.
+    final assigned = to == settings.issi && isUserStatus(status) && statusList.dispatch.contains(from);
     messages.add(ChatMessage(peer: peer, outgoing: false, text: '', status: MsgStatus.received, statusValue: status, group: peer != from, from: from)
       ..unread = openConversation != peer
-      // From the dispatcher to us: that is our status now.
-      ..setsOwnStatus = to == settings.issi && isUserStatus(status) && statusList.dispatch.contains(from));
+      ..setsOwnStatus = assigned);
+    if (assigned) _noteStatusAssigned();
     _messagesChanged();
     if (isCallbackRequest(status) && to == settings.issi) {
       callbackRequest = (from: from, urgent: status == statusCallbackUrgent, at: DateTime.now());
@@ -460,11 +462,36 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
 
   String _led = 'off';
 
+  /// What the status LED of a PoC radio should show now: 'tx', 'rx', 'notice'
+  /// (orange, the dispatcher gave us a new status) or 'off'. A call wins over
+  /// the notice.
+  String get ledState {
+    if (!settings.pocPttEnabled) return 'off';
+    if (transmitting) return 'tx';
+    if (heard != null || privateCall?.state == 'connected') return 'rx';
+    return statusAssigned ? 'notice' : 'off';
+  }
+
+  /// The dispatcher gave us a new status within the last [statusNoticeTime].
+  bool statusAssigned = false;
+  Timer? _statusAssignedTimer;
+  static const statusNoticeTime = Duration(seconds: 5);
+
+  void _noteStatusAssigned() {
+    statusAssigned = true;
+    _statusAssignedTimer?.cancel();
+    _statusAssignedTimer = Timer(statusNoticeTime, () {
+      statusAssigned = false;
+      notifyListeners();
+    });
+    HapticFeedback.vibrate();
+  }
+
   /// Status LED of a PoC radio: red while we transmit, green while we hear
   /// someone (the radio's own colours; Hytera firmware only, see poc_ptt).
   void _updateLed() {
     if (!PocPtt.supported) return;
-    final want = !settings.pocPttEnabled ? 'off' : (transmitting ? 'tx' : (heard != null || privateCall?.state == 'connected' ? 'rx' : 'off'));
+    final want = ledState;
     if (want == _led) return;
     _led = want;
     unawaited(PocPtt.led(want));
@@ -1660,6 +1687,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _deniedTimer?.cancel();
     _sosClearedTimer?.cancel();
+    _statusAssignedTimer?.cancel();
     _sosHoldTimer?.cancel();
     _sosRetryTimer?.cancel();
     _stopPttInput();
