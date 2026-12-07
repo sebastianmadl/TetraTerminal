@@ -429,8 +429,8 @@ class CallSettings extends StatelessWidget {
                 set(() => s.messageAlert = v);
               },
             ),
-            // Only on a server with status messages (status-msg), or once switched on.
-            if (m.extensions.contains(extStatusMsg) || s.statusAutoAck)
+            // Only on a server with status messages (status-msg).
+            if (m.extensions.contains(extStatusMsg))
               SwitchRow(
                 title: 'Acknowledge statuses',
                 subtitle: 'Answers a status sent to you with "acknowledged" (0xFE00)',

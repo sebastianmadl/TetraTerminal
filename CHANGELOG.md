@@ -9,6 +9,25 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.1 (2026-12-07)
+
+- A status the dispatcher sends from the server (SDS Center > Status; its
+  sender ISSI is one of the dispatch addresses of the status list) is named
+  "Dispatch" wherever the sender shows: over the group card, in the
+  conversation list and its title, in the notification and in the call back
+  bar. A contact with that number keeps its own name. Before, it read
+  "ISSI 9000".
+- "Acknowledge statuses" is now on by default: a status sent to the app's
+  ISSI is answered with 0xFE00, so the dispatcher sees "acknowledged" in
+  the SDS Center. Still never for a group status, an answer or a status
+  marked `acked`, and it can be switched off under Settings > Calls and
+  background > Messages.
+- As before, a received status never changes the own status: the line
+  under the callsign shows what the user set last (a status from the
+  dispatcher is a message to the device, like a D-STATUS at a radio).
+  A test now pins this.
+  *(not yet verified on a device)*
+
 ## 1.9.0 (2026-12-07)
 
 - Status messages (pre-coded status, Brew extension `status-msg`,

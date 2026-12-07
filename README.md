@@ -25,6 +25,13 @@
 
 ## What's new
 
+### 1.9.1 (2026-12-07)
+
+- A status the dispatcher sends from the server is shown with "Dispatch"
+  as its sender (over the group card, in Messages and in the
+  notification). Your own status stays what you set yourself.
+- A status sent to you is acknowledged to its sender (can be switched off).
+
 ### 1.9.0 (2026-12-07)
 
 - Status messages (pre-coded status) on servers with the Brew extension
@@ -41,15 +48,6 @@
 - Android: the update check runs every time the app starts.
 - Android: in a question with one answer ("Disconnect from the server?") the
   answer sits in the middle of the sheet.
-
-### 1.8.1 (2026-12-06)
-
-- A dispatcher can end an SOS from the server when the user cannot (Brew
-  extension `emergency-clear`, brew-server 26.12.20 / public 1.22.24 and
-  newer). The app says so, stops transmitting and confirms it.
-- While the SOS key or button is held, a bar on top fills until the
-  emergency call starts. The hold time is a setting, 0.5 to 5 seconds.
-- Fixed: PTT, SOS and loudspeaker buttons behind the tab bar on the iPhone.
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 
@@ -111,7 +109,9 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
   address), or to another ISSI or group. The flag in Messages and in every
   conversation sends one there. A status shows in the conversation as a
   coloured chip with its answer (sent, accepted, not reachable, refused);
-  a received one also shows big over the group card for five seconds, and
+  a received one also shows big over the group card for five seconds
+  (from the server's dispatcher with "Dispatch" as the sender; it never
+  changes your own status), and
   a call back request stays on the radio screen with a Call button.
 - LIP location reports, sent and received, also in the background, with a
   status line (last fix, last report). PoC radios use the device's own GPS.
@@ -402,7 +402,7 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
   0xFE01 to 0xFE1F refused; TCCA TTR 001-01 V7.0.0 clause 11.2): the app
   matches it to the newest status it sent to that address within 30 s.
   0xFEFF / 0xFEFC are call back requests. The app answers a status itself
-  only when "Acknowledge statuses" is on (off by default), never an answer
+  only when "Acknowledge statuses" is on (the default), never an answer
   and never one marked `acked`. Without the offer (TetraPack, older
   servers) nothing is sent and a 16 bit SDS stays what it was.
 * **Connection quality** needs nothing from the server and no Brew message:

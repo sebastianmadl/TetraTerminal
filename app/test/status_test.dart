@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tetra_terminal/model/contacts.dart';
 import 'package:tetra_terminal/model/settings.dart';
 import 'package:tetra_terminal/model/status.dart';
 import 'package:tetra_terminal/model/terminal_model.dart';
@@ -161,10 +162,34 @@ void main() {
     await t.pump(const Duration(seconds: 2));
   });
 
-  test('acknowledging is off by default, never for answers, acked statuses or groups', () {
+  testWidgets('a status from the dispatcher is an incoming one named "Dispatch"; the own status stays', (t) async {
+    final m = _model();
+    m.statusSink = (_, __) {};
+    m.sendStatus(9001, 0x8001);
+    // PDF 5.1: sender ISSI 9000 (in dispatch) sends 0x8002 to the app.
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: false));
+    expect(m.myStatus!.statusValue, 0x8001, reason: 'a received status never changes the own one');
+    expect((m.messages.last.peer, m.messages.last.outgoing, m.messages.last.unread), (9000, false, true));
+    expect(m.nameOf(9000), 'Dispatch');
+    expect(m.nameOf(2635277), 'DA6HFS');
+    expect(m.nameOf(4711), 'ISSI 4711');
+    await t.pumpWidget(_app(m, const Scaffold(body: TalkgroupsScreen())));
+    expect(find.text('Status from Dispatch'), findsOneWidget);
+    expect(find.text('Auf Anfahrt'), findsOneWidget);
+    expect(find.text('9000 · 0x8002'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const ValueKey('my-status'))).data, 'Einsatzbereit');
+    // A contact's name wins over "Dispatch".
+    m.contacts.contacts.add(Contact(9000, 'LS Wien'));
+    expect(m.nameOf(9000), 'LS Wien');
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  test('a status to us is acknowledged with 0xFE00 unless switched off; never answers, acked statuses or groups', () {
     final m = _model();
     final sent = <(int, int)>[];
     m.statusSink = (to, s) => sent.add((to, s));
+    expect(Settings().statusAutoAck, isTrue, reason: 'on by default');
+    m.settings.statusAutoAck = false;
     m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: false));
     expect(sent, isEmpty);
     m.settings.statusAutoAck = true;
