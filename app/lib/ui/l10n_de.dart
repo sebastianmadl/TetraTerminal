@@ -808,6 +808,7 @@ const german = <String, String>{
   'not reachable': 'nicht erreichbar',
   'refused': 'abgelehnt',
   'Last: {0} to {1} · {2} · {3}': 'Zuletzt: {0} an {1} · {2} · {3}',
+  'Last: {0}, set by {1} · {2}': 'Zuletzt: {0}, gesetzt von {1} · {2}',
   'Status from {0}': 'Status von {0}',
   'Status from {0} to {1}': 'Status von {0} an {1}',
   'Call back request': 'Rückrufbitte',

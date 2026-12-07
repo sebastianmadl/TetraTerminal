@@ -78,6 +78,7 @@ class ChatMessage {
         if (from != null) 'f': from,
         if (statusValue != null) 'sv': statusValue,
         if (statusAnswer != null) 'sa': statusAnswer,
+        if (setsOwnStatus) 'so': true,
       };
 
   /// A stored message. One that was still being sent when the app closed
@@ -96,7 +97,8 @@ class ChatMessage {
       time: DateTime.fromMillisecondsSinceEpoch(j['t'] as int? ?? 0),
     )
       ..unread = j['u'] as bool? ?? false
-      ..statusAnswer = j['sa'] as int?;
+      ..statusAnswer = j['sa'] as int?
+      ..setsOwnStatus = j['so'] as bool? ?? false;
   }
 
   final int peer; // ISSI or GSSI of the conversation
@@ -117,6 +119,11 @@ class ChatMessage {
 
   /// A received message the user has not seen in its conversation yet.
   bool unread = false;
+
+  /// A status the dispatcher (one of the server's dispatch addresses) sent
+  /// to our ISSI: it becomes our own status, like one we set ourselves
+  /// (Sebastian 2026-12-07).
+  bool setsOwnStatus = false;
 
   bool get isStatus => statusValue != null;
   StatusState get statusState => statusStateOf(statusAnswer);
@@ -218,8 +225,9 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   /// on this connection, and the list is not empty.
   bool get canSetStatus => link == LinkState.online && extensions.contains(extStatusMsg) && statusListFresh && !statusList.isEmpty;
 
-  /// The last status we sent (from the list), with its message for the state.
-  ChatMessage? get myStatus => messages.reversed.where((m) => m.outgoing && m.isStatus && isUserStatus(m.statusValue!)).firstOrNull;
+  /// Our own status with its message: the last one we sent, or a newer one
+  /// the dispatcher assigned to us from the server.
+  ChatMessage? get myStatus => messages.reversed.where((m) => m.isStatus && isUserStatus(m.statusValue!) && (m.outgoing || m.setsOwnStatus)).firstOrNull;
 
   /// Name of a status: from the list, the reserved ones by meaning, else hex.
   String statusName(int v) {
@@ -275,7 +283,9 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   void _statusReceived(int from, int to, int status, bool acked) {
     final peer = to == settings.issi ? from : to;
     messages.add(ChatMessage(peer: peer, outgoing: false, text: '', status: MsgStatus.received, statusValue: status, group: peer != from, from: from)
-      ..unread = openConversation != peer);
+      ..unread = openConversation != peer
+      // From the dispatcher to us: that is our status now.
+      ..setsOwnStatus = to == settings.issi && isUserStatus(status) && statusList.dispatch.contains(from));
     _messagesChanged();
     if (isCallbackRequest(status) && to == settings.issi) {
       callbackRequest = (from: from, urgent: status == statusCallbackUrgent, at: DateTime.now());

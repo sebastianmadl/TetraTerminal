@@ -162,23 +162,33 @@ void main() {
     await t.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('a status from the dispatcher is an incoming one named "Dispatch"; the own status stays', (t) async {
+  testWidgets('a status from the dispatcher is named "Dispatch" and becomes the own status; others do not', (t) async {
     final m = _model();
     m.statusSink = (_, __) {};
     m.sendStatus(9001, 0x8001);
-    // PDF 5.1: sender ISSI 9000 (in dispatch) sends 0x8002 to the app.
+    await t.pumpWidget(_app(m, const Scaffold(body: TalkgroupsScreen())));
+    expect(t.widget<Text>(find.byKey(const ValueKey('my-status'))).data, 'Einsatzbereit');
+    // From a radio, to a group, or a reserved value: the own status stays.
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 9001, to: 91, status: 0x8002, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 9001, to: 2320997, status: statusCallback, acked: false));
+    expect(m.myStatus!.statusValue, 0x8001);
+    // PDF 5.1: sender ISSI 9000 (in dispatch) sends 0x8002 to the app: our status now.
     m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: false));
-    expect(m.myStatus!.statusValue, 0x8001, reason: 'a received status never changes the own one');
+    await t.pump();
     expect((m.messages.last.peer, m.messages.last.outgoing, m.messages.last.unread), (9000, false, true));
+    expect(m.myStatus!.statusValue, 0x8002);
+    expect(t.widget<Text>(find.byKey(const ValueKey('my-status'))).data, 'Auf Anfahrt');
+    expect(find.text('Status from Dispatch'), findsOneWidget);
+    expect(find.text('9000 · 0x8002'), findsOneWidget);
     expect(m.nameOf(9000), 'Dispatch');
     expect(m.nameOf(2635277), 'DA6HFS');
     expect(m.nameOf(4711), 'ISSI 4711');
-    await t.pumpWidget(_app(m, const Scaffold(body: TalkgroupsScreen())));
-    expect(find.text('Status from Dispatch'), findsOneWidget);
-    expect(find.text('Auf Anfahrt'), findsOneWidget);
-    expect(find.text('9000 · 0x8002'), findsOneWidget);
-    expect(t.widget<Text>(find.byKey(const ValueKey('my-status'))).data, 'Einsatzbereit');
-    // A contact's name wins over "Dispatch".
+    // Kept across a restart; our next own status wins again; a contact's name wins over "Dispatch".
+    final back = ChatMessage.fromJson(jsonDecode(jsonEncode(m.messages.last.toJson())) as Map<String, dynamic>);
+    expect(back.setsOwnStatus, isTrue);
+    m.sendStatus(9001, 0x8001);
+    expect(m.myStatus!.statusValue, 0x8001);
     m.contacts.contacts.add(Contact(9000, 'LS Wien'));
     expect(m.nameOf(9000), 'LS Wien');
     await t.pump(const Duration(seconds: 6));

@@ -22,10 +22,13 @@ tests but still wait for a test on real hardware.
   the SDS Center. Still never for a group status, an answer or a status
   marked `acked`, and it can be switched off under Settings > Calls and
   background > Messages.
-- As before, a received status never changes the own status: the line
-  under the callsign shows what the user set last (a status from the
-  dispatcher is a message to the device, like a D-STATUS at a radio).
-  A test now pins this.
+- A status the dispatcher sends to the app's ISSI from the server (source
+  is one of the dispatch addresses, value 0x8000 to 0xEFFF) becomes the own
+  status: the line under the callsign and the tick in "Set status" jump to
+  it, and the sheet says who set it. It still shows as an incoming status
+  as well. A status from a radio, one to a group and the reserved values
+  (call back request, answers) do not change the own status. The server
+  keeps showing as a device's status only what the device sent itself.
   *(not yet verified on a device)*
 
 ## 1.9.0 (2026-12-07)

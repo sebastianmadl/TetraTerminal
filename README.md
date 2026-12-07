@@ -27,9 +27,10 @@
 
 ### 1.9.1 (2026-12-07)
 
-- A status the dispatcher sends from the server is shown with "Dispatch"
-  as its sender (over the group card, in Messages and in the
-  notification). Your own status stays what you set yourself.
+- A status the dispatcher assigns to you from the server becomes your own
+  status: the line under your callsign jumps to it. It is shown with
+  "Dispatch" as its sender (over the group card, in Messages and in the
+  notification).
 - A status sent to you is acknowledged to its sender (can be switched off).
 
 ### 1.9.0 (2026-12-07)
@@ -110,8 +111,8 @@ each version is in [CHANGELOG.md](CHANGELOG.md).
   conversation sends one there. A status shows in the conversation as a
   coloured chip with its answer (sent, accepted, not reachable, refused);
   a received one also shows big over the group card for five seconds
-  (from the server's dispatcher with "Dispatch" as the sender; it never
-  changes your own status), and
+  (from the server's dispatcher with "Dispatch" as the sender; a status the
+  dispatcher sends to your ISSI also becomes your own status), and
   a call back request stays on the radio screen with a Call button.
 - LIP location reports, sent and received, also in the background, with a
   status line (last fix, last report). PoC radios use the device's own GPS.

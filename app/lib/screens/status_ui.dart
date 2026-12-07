@@ -56,7 +56,7 @@ class MyStatusLine extends StatelessWidget {
     final m = context.watch<TerminalModel>();
     final scheme = Theme.of(context).colorScheme;
     final mine = m.myStatus?.statusValue;
-    final failed = m.myStatus != null && (m.myStatus!.statusState == StatusState.unreachable || m.myStatus!.statusState == StatusState.refused);
+    final failed = m.myStatus != null && m.myStatus!.outgoing && (m.myStatus!.statusState == StatusState.unreachable || m.myStatus!.statusState == StatusState.refused);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Text(' · ', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant, height: 1.2)),
       if (mine != null) ...[StatusDot(statusValueColor(m, mine, scheme), size: 8), const SizedBox(width: 4)],
@@ -214,11 +214,13 @@ class _StatusSheetState extends State<StatusSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 8),
               child: Row(children: [
-                Icon(statusStateIcon(mine.statusState), size: 14, color: mine.statusState == StatusState.sent || mine.statusState == StatusState.accepted ? scheme.outline : Tokens.talk),
+                Icon(mine.outgoing ? statusStateIcon(mine.statusState) : CupertinoIcons.arrow_down_left, size: 14, color: mine.statusState == StatusState.sent || mine.statusState == StatusState.accepted ? scheme.outline : Tokens.talk),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    tr('Last: {0} to {1} · {2} · {3}', [m.statusName(mine.statusValue!), _label(m, mine.peer), _hhmm(mine.time), statusStateText(mine.statusState)]),
+                    mine.outgoing
+                        ? tr('Last: {0} to {1} · {2} · {3}', [m.statusName(mine.statusValue!), _label(m, mine.peer), _hhmm(mine.time), statusStateText(mine.statusState)])
+                        : tr('Last: {0}, set by {1} · {2}', [m.statusName(mine.statusValue!), _label(m, mine.peer), _hhmm(mine.time)]),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: scheme.outline),
