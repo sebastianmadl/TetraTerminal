@@ -139,12 +139,14 @@ class PocPtt {
     return await _m.invokeMethod<bool>('keyServiceEnabled') ?? false;
   }
 
-  /// Status LED of the radio: 'tx', 'rx', 'notice' (orange) or 'off'. Returns false where the
-  /// device has no LED this app can drive (anything but Hytera PoC firmware).
-  static Future<bool> led(String state) async {
+  /// Status LED of the radio: 'tx' (red), 'rx' (green), 'notice' (orange) or
+  /// 'off'. With [onMs] and [offMs] above 0 it blinks in that rhythm, also
+  /// while the screen is off. Returns false where the device has no LED this
+  /// app can drive (anything but Hytera PoC firmware).
+  static Future<bool> led(String state, {int onMs = 0, int offMs = 0}) async {
     if (!supported) return false;
     try {
-      return await _m.invokeMethod<bool>('led', {'state': state}) ?? false;
+      return await _m.invokeMethod<bool>('led', {'state': state, 'on': onMs, 'off': offMs}) ?? false;
     } on PlatformException {
       return false;
     }

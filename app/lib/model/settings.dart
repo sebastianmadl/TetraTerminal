@@ -310,6 +310,14 @@ class Settings {
 
   // Hardware PTT of Android PoC radios (key code and/or radio broadcast)
   bool pocPttEnabled = false;
+
+  /// Status LED of a PoC radio shows the radio's state (blink codes like a
+  /// TETRA hand-held, see [TerminalModel.ledSignal]). On by default.
+  bool pocLed = true;
+
+  /// Seconds between two flashes while online and idle (3, 5 or 10).
+  int pocLedIdleSeconds = 10;
+  static int validLedIdle(int v) => const [3, 5, 10].contains(v) ? v : 10;
   /// Device profile ([PocProfile.id]); 'custom' uses the fields below.
   String pocProfile = PocProfile.hyteraP60.id;
   bool get pocCustom => pocProfile == PocProfile.customId;
@@ -456,6 +464,8 @@ class Settings {
       ..headsetEnabled = j['headsetEnabled'] ?? false
       ..headsetAddress = j['headsetAddress'] ?? ''
       ..pocPttEnabled = j['pocPttEnabled'] ?? false
+      ..pocLed = j['pocLed'] ?? true
+      ..pocLedIdleSeconds = validLedIdle((j['pocLedIdle'] as num?)?.toInt() ?? 10)
       // Settings from before the profiles: taught keys stay as a custom profile.
       ..pocProfile = j['pocProfile'] ??
           ((j['pocPttKeyCode'] ?? 0) != 0 || (j['pocPttDownAction'] ?? '') != '' || (j['knobNextKey'] ?? 0) != 0 || (j['knobPrevKey'] ?? 0) != 0
@@ -548,6 +558,8 @@ class Settings {
         'headsetEnabled': headsetEnabled,
         'headsetAddress': headsetAddress,
         'pocPttEnabled': pocPttEnabled,
+        'pocLed': pocLed,
+        'pocLedIdle': pocLedIdleSeconds,
         'pocProfile': pocProfile,
         'pocPttKeyCode': pocPttKeyCode,
         'pocPttDownAction': pocPttDownAction,

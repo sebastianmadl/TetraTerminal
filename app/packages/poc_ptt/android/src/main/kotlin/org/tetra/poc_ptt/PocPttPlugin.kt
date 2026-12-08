@@ -9,6 +9,8 @@ import android.content.IntentFilter
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
@@ -91,7 +93,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             "keyServiceAvailable" -> result.success(keyServiceAvailable())
             "lastSeen" -> result.success(PocPttHub.lastSeen)
             "speak" -> { speak(call.argument<String>("text") ?: ""); result.success(null) }
-            "led" -> result.success(setLed(call.argument<String>("state") ?: "off"))
+            "led" -> result.success(showLed(call.argument<String>("state") ?: "off", call.argument<Int>("on") ?: 0, call.argument<Int>("off") ?: 0))
             "pocAudio" -> result.success(setPocAudio(call.argument<String>("state") ?: "off"))
             "micInfo" -> result.success(micInfo())
             "openKeyServiceSettings" -> {
@@ -157,7 +159,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         PocPttHub.enabled = false
         PocPttHub.learning = false
         PocPttHub.releaseIfPressed("stop")
-        setLed("off")
+        showLed("off", 0, 0)
         setPocAudio("off")
         wake = false
         applyWake()
@@ -234,6 +236,31 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             ledUnavailable = true
             false
         }
+    }
+
+    private val ledHandler = Handler(Looper.getMainLooper())
+    private var ledBlink: Runnable? = null
+
+    /**
+     * The LED steady in [state], or blinking when both times are above 0:
+     * [on] ms lit, [off] ms dark. The firmware only knows steady patterns,
+     * so the rhythm is made here, where it keeps running with the screen off.
+     */
+    private fun showLed(state: String, on: Int, off: Int): Boolean {
+        ledBlink?.let { ledHandler.removeCallbacks(it) }
+        ledBlink = null
+        if (state == "off" || on <= 0 || off <= 0) return setLed(state)
+        var lit = false
+        val blink = object : Runnable {
+            override fun run() {
+                lit = !lit
+                if (!setLed(if (lit) state else "off")) return
+                ledHandler.postDelayed(this, (if (lit) on else off).toLong())
+            }
+        }
+        ledBlink = blink
+        blink.run()
+        return !ledUnavailable
     }
 
     // ── Microphone of a plugged accessory (Hytera PoC radios) ────────────────

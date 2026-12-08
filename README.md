@@ -25,6 +25,16 @@
 
 ## What's new
 
+### 1.9.5 (2026-12-08)
+
+- PoC radios (Hytera P60): the status LED shows the state of the radio
+  with the blink codes of a TETRA hand-held. Short green flash every 10 s:
+  online. Steady green: a call is heard. Red: transmitting. Red blinking:
+  connecting. Steady red: no connection. Orange blinking: an incoming
+  private call. Orange: PTT refused, a new status from the dispatcher, the
+  app starting. On by default; switch and flash interval (3, 5, 10 s)
+  under Settings > Keys and accessories.
+
 ### 1.9.4 (2026-12-08)
 
 - New switch "Tones over the media channel" (Settings > Calls and
@@ -41,13 +51,6 @@
   it with `assign`). One a radio sends to the group is only shown.
 - An assigned status has its own tone (three rising notes) on Android, PoC
   radios and iPhone, so it stands out from a text message.
-
-### 1.9.2 (2026-12-07)
-
-- When the dispatcher assigns you a new status, a Hytera PoC radio (P60)
-  lights its top LED orange for 5 seconds and the device vibrates. The
-  message tone plays as for every received status (Android, PoC and iPhone;
-  Settings > Calls and background > Messages).
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 

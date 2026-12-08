@@ -697,7 +697,7 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                 'For Android radios with a hardware PTT key or a channel knob. Pick your device, or Custom to set the keys '
                 'yourself: tap a key row and press the key to teach it. Some radios send a broadcast for PTT instead; '
                 'enter its "down" action, the "up" action is derived. Automation apps can send '
-                '{0} / {1}. On Hytera radios the status LED shows transmit and receive.',
+                '{0} / {1}. On Hytera radios the status LED shows the state of the radio.',
                 [PocPtt.ownDownAction, PocPtt.ownUpAction]),
             children: [
               SwitchRow(
@@ -721,6 +721,19 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                     if (id != null && mounted) set(() => s.setPocProfile(id));
                   },
                 ),
+                SwitchRow(
+                  title: 'Status LED',
+                  subtitle: 'Hytera radios: green flash online, steady green on receive, red on transmit, red blinking while connecting, orange for an incoming call or a refused PTT',
+                  value: s.pocLed,
+                  onChanged: (v) => set(() => s.pocLed = v),
+                ),
+                if (s.pocLed)
+                  LabeledSegments<int>(
+                    label: 'Idle flash every',
+                    items: const {3: '3 s', 5: '5 s', 10: '10 s'},
+                    value: s.pocLedIdleSeconds,
+                    onChanged: (v) => set(() => s.pocLedIdleSeconds = v),
+                  ),
                 if (s.pocCustom) ...[
                   Tile(
                     title: 'PTT key',

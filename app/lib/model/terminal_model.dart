@@ -26,6 +26,11 @@ import 'status.dart';
 
 enum LinkState { offline, connecting, online }
 
+/// Colour ('tx' red, 'rx' green, 'notice' orange, 'off') and blink times in
+/// milliseconds (0 / 0 = steady) of a PoC radio's status LED.
+typedef LedSignal = ({String color, int on, int off});
+const LedSignal ledOff = (color: 'off', on: 0, off: 0);
+
 /// Why the network or the core refused PTT. The core words a busy group as
 /// "<ISSI> is talking" (tetra_core/src/calls.rs); that ISSI is [talker].
 class PttDenial {
@@ -463,16 +468,54 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     _updateLed();
   }
 
-  String _led = 'off';
+  LedSignal _led = ledOff;
 
-  /// What the status LED of a PoC radio should show now: 'tx', 'rx', 'notice'
-  /// (orange, the dispatcher gave us a new status) or 'off'. A call wins over
-  /// the notice.
-  String get ledState {
-    if (!settings.pocPttEnabled) return 'off';
-    if (transmitting) return 'tx';
-    if (heard != null || privateCall?.state == 'connected') return 'rx';
-    return statusAssigned ? 'notice' : 'off';
+  /// What the status LED of a PoC radio shows now, with the blink codes of a
+  /// TETRA hand-held (Motorola MTP6650 Feature User Guide, appendix A; the
+  /// times are ours, the guide gives none). Transmitting stays red, as the
+  /// radio's own firmware shows it (Sebastian 2026-12-08). First match wins:
+  ///
+  /// | red solid       | we transmit                                    |
+  /// | orange blinking | an incoming private call rings                 |
+  /// | green solid     | in use: a call is heard                        |
+  /// | orange solid    | PTT refused, a status was assigned, app starts |
+  /// | green flash     | online and idle, every [Settings.pocLedIdleSeconds] |
+  /// | red blinking    | connecting to the server                       |
+  /// | red solid       | out of service: wanted online, no connection   |
+  /// | off             | disconnected, or the LED is switched off       |
+  LedSignal get ledSignal {
+    if (!settings.pocPttEnabled || !settings.pocLed) return ledOff;
+    if (transmitting) return const (color: 'tx', on: 0, off: 0);
+    final call = privateCall;
+    if (call != null && call.incoming && call.state == 'ringing') return const (color: 'notice', on: 250, off: 250);
+    if (heard != null || call?.state == 'connected') return const (color: 'rx', on: 0, off: 0);
+    if (pttDenied != null || statusAssigned || _ledStarting) return const (color: 'notice', on: 0, off: 0);
+    return switch (link) {
+      LinkState.online => (color: 'rx', on: ledFlashMs, off: settings.pocLedIdleSeconds * 1000 - ledFlashMs),
+      LinkState.connecting => const (color: 'tx', on: 500, off: 500),
+      LinkState.offline => _wantOnline ? const (color: 'tx', on: 0, off: 0) : ledOff,
+    };
+  }
+
+  /// Length of the idle flash.
+  static const ledFlashMs = 100;
+
+  /// The app has just started ("powering up"): orange for a moment.
+  bool _ledStarting = false;
+  Timer? _ledStartTimer;
+
+  @visibleForTesting
+  void ledStartingForTest() => _noteLedStart();
+  @visibleForTesting
+  set wantOnlineForTest(bool v) => _wantOnline = v;
+
+  void _noteLedStart() {
+    _ledStarting = true;
+    _ledStartTimer?.cancel();
+    _ledStartTimer = Timer(const Duration(seconds: 2), () {
+      _ledStarting = false;
+      notifyListeners();
+    });
   }
 
   /// The dispatcher gave us a new status within the last [statusNoticeTime].
@@ -494,10 +537,10 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   /// someone (the radio's own colours; Hytera firmware only, see poc_ptt).
   void _updateLed() {
     if (!PocPtt.supported) return;
-    final want = ledState;
+    final want = ledSignal;
     if (want == _led) return;
     _led = want;
-    unawaited(PocPtt.led(want));
+    unawaited(PocPtt.led(want.color, onMs: want.on, offMs: want.off));
   }
 
   String? _lastTalker;
@@ -593,6 +636,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> start() async {
     WidgetsBinding.instance.addObserver(this);
+    _noteLedStart();
     callAlert
       ..onAnswer = (() => _client?.answer())
       ..onEnd = (() => _client?.hangup())
@@ -1692,6 +1736,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     _deniedTimer?.cancel();
     _sosClearedTimer?.cancel();
     _statusAssignedTimer?.cancel();
+    _ledStartTimer?.cancel();
     _sosHoldTimer?.cancel();
     _sosRetryTimer?.cancel();
     _stopPttInput();

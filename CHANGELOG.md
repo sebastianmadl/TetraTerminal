@@ -9,6 +9,32 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.5 (2026-12-08)
+
+- PoC radios with a status LED (Hytera firmware, P60): the LED follows the
+  blink codes of a TETRA hand-held (Motorola MTP6650 Feature User Guide,
+  appendix A, table 29), with "Use hardware PTT and knob" on:
+
+  | LED | Meaning |
+  | --- | --- |
+  | green, 0.1 s flash every 10 s | online, idle |
+  | green, steady | in use: a group or private call is heard |
+  | red, steady | transmitting (kept from before; the guide shows green) |
+  | red, blinking 0.5 s / 0.5 s | connecting to the server |
+  | red, steady | out of service: no connection |
+  | orange, blinking 0.25 s / 0.25 s | an incoming private call rings |
+  | orange, steady | PTT refused (3 s), a status from the dispatcher (5 s), the app starting (2 s) |
+  | off | disconnected by the user |
+
+  The guide gives no times, so these are the app's own. New under
+  Settings > Keys and accessories: "Status LED" (on by default) and the
+  interval of the idle flash (3, 5 or 10 s). The firmware only has steady
+  patterns, so the plugin makes the rhythm itself, also with the screen
+  off. Charging is still shown by the radio itself. Before, the LED only
+  showed transmit and receive.
+  *(not yet verified on a device: the orange pattern, the flash with the
+  screen locked, and how it mixes with the charging light)*
+
 ## 1.9.4 (2026-12-08)
 
 - "Tones over the media channel" (Settings > Calls and background >

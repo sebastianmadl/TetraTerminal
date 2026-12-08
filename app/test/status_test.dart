@@ -218,26 +218,28 @@ void main() {
   testWidgets('a status assigned by the dispatcher lights the PoC LED orange for 5 s', (t) async {
     final m = _model();
     m.settings.pocPttEnabled = true;
-    expect(m.ledState, 'off');
+    const orange = (color: 'notice', on: 0, off: 0);
+    const idle = (color: 'rx', on: 100, off: 9900);
+    expect(m.ledSignal, idle);
     // From a radio, to a group, a reserved value: no notice.
     m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: true, assign: false));
     m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x8002, acked: true, assign: false));
     m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: statusCallback, acked: true, assign: false));
-    expect((m.statusAssigned, m.ledState), (false, 'off'));
+    expect((m.statusAssigned, m.ledSignal), (false, idle));
     m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: true, assign: false));
-    expect((m.statusAssigned, m.ledState), (true, 'notice'));
+    expect((m.statusAssigned, m.ledSignal), (true, orange));
     await t.pump(const Duration(seconds: 4));
-    expect(m.ledState, 'notice');
+    expect(m.ledSignal, orange);
     // A second one starts the 5 s again.
     m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8001, acked: true, assign: false));
     await t.pump(const Duration(seconds: 4));
-    expect(m.ledState, 'notice');
+    expect(m.ledSignal, orange);
     await t.pump(const Duration(seconds: 2));
-    expect((m.statusAssigned, m.ledState), (false, 'off'));
+    expect((m.statusAssigned, m.ledSignal), (false, idle));
     // Radio buttons off: the LED is not ours.
     m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: true, assign: false));
     m.settings.pocPttEnabled = false;
-    expect(m.ledState, 'off');
+    expect(m.ledSignal, ledOff);
     await t.pump(const Duration(seconds: 6));
   });
 
