@@ -179,8 +179,8 @@ void main() {
     });
   });
   testWidgets('eingang', (t) async {
-    await run(t, 'status-e1-eingang-iphone', const HomeScreen(), prep: (m) => m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8003, acked: false)));
-    await run(t, 'status-e2-rueckruf-iphone', const HomeScreen(), prep: (m) => m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: statusCallback, acked: false)));
-    await run(t, 'status-e3-eingang-poc', const HomeScreen(), size: poc, prep: (m) => m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x8003, acked: true)));
+    await run(t, 'status-e1-eingang-iphone', const HomeScreen(), prep: (m) => m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8003, acked: false, assign: false)));
+    await run(t, 'status-e2-rueckruf-iphone', const HomeScreen(), prep: (m) => m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: statusCallback, acked: false, assign: false)));
+    await run(t, 'status-e3-eingang-poc', const HomeScreen(), size: poc, prep: (m) => m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x8003, acked: true, assign: false)));
   });
 }

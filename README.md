@@ -25,6 +25,16 @@
 
 ## What's new
 
+### 1.9.3 (2026-12-08)
+
+- Changing the talkgroup ends the call you are hearing: the radio is on the
+  new group at once instead of staying on the old call until it is over.
+- A status the dispatcher sends from the server to a group you are in
+  becomes your own status too (brew-server 26.12.40 / public 1.22.39 marks
+  it with `assign`). One a radio sends to the group is only shown.
+- An assigned status has its own tone (three rising notes) on Android, PoC
+  radios and iPhone, so it stands out from a text message.
+
 ### 1.9.2 (2026-12-07)
 
 - When the dispatcher assigns you a new status, a Hytera PoC radio (P60)
@@ -39,15 +49,6 @@
   "Dispatch" as its sender (over the group card, in Messages and in the
   notification).
 - A status sent to you is acknowledged to its sender (can be switched off).
-
-### 1.9.0 (2026-12-07)
-
-- Status messages (pre-coded status) on servers with the Brew extension
-  `status-msg` (brew-server 26.12.29 / public 1.22.29 and newer): the list
-  comes from the server, your own status sits under your callsign on the
-  radio screen, a flag sends one from any conversation. A received status
-  shows big over the group card; a call back request waits with a Call
-  button.
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 
@@ -401,7 +402,12 @@ flutter test test_screenshots --update-goldens   # renders the screens to PNG
   from the called address (0xFE00 accepted, 0xFE05 not reachable, other
   0xFE01 to 0xFE1F refused; TCCA TTR 001-01 V7.0.0 clause 11.2): the app
   matches it to the newest status it sent to that address within 30 s.
-  0xFEFF / 0xFEFC are call back requests. The app answers a status itself
+  0xFEFF / 0xFEFC are call back requests. A status the dispatcher assigns
+  from the server's dashboard (`"assign":true` in the message since
+  brew-server 26.12.40 / public 1.22.39; on an older server one from the
+  server's sender address, the last of the dispatch addresses) with a
+  value of 0x8000 to 0xEFFF becomes the app's own status, to its ISSI and
+  to a group. The app answers a status itself
   only when "Acknowledge statuses" is on (the default), never an answer
   and never one marked `acked`. Without the offer (TetraPack, older
   servers) nothing is sent and a 16 bit SDS stays what it was.

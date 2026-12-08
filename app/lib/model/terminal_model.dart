@@ -280,10 +280,13 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  void _statusReceived(int from, int to, int status, bool acked) {
+  void _statusReceived(int from, int to, int status, bool acked, bool assign) {
     final peer = to == settings.issi ? from : to;
-    // From the dispatcher to us: that is our status now.
-    final assigned = to == settings.issi && isUserStatus(status) && statusList.dispatch.contains(from);
+    // Assigned by the dispatcher from the server, to us or to a group of
+    // ours: that is our status now. The server says so with `assign`
+    // (brew-server 26.12.40); an older one is known by its sender address,
+    // the last of the dispatch addresses. A status from a radio is only shown.
+    final assigned = isUserStatus(status) && from != settings.issi && (assign || from == statusList.dispatch.lastOrNull);
     messages.add(ChatMessage(peer: peer, outgoing: false, text: '', status: MsgStatus.received, statusValue: status, group: peer != from, from: from)
       ..unread = openConversation != peer
       ..setsOwnStatus = assigned);
@@ -303,7 +306,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     if (settings.messageAlert) {
       final group = settings.talkgroups.where((t) => t.gssi == peer).firstOrNull;
       final sender = nameOf(from);
-      unawaited(callAlert.message(peer: peer, title: group != null ? '$sender · ${group.name}' : sender, text: '${tr('Status')}: ${statusName(status)}'));
+      unawaited(callAlert.message(peer: peer, title: group != null ? '$sender · ${group.name}' : sender, text: '${tr('Status')}: ${statusName(status)}', assigned: assigned));
     }
     // Acknowledge only when the user wants it, never an answer, never when the
     // network answered already, and only for a status to us (TTR 001-01 11.2).
@@ -1122,8 +1125,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         statusList = l;
         statusListFresh = true;
         unawaited(_saveStatusList());
-      case AppEvent_StatusReceived(:final from, :final to, :final status, :final acked):
-        _statusReceived(from, to, status, acked);
+      case AppEvent_StatusReceived(:final from, :final to, :final status, :final acked, :final assign):
+        _statusReceived(from, to, status, acked, assign);
       case AppEvent_StatusAnswer(:final from, :final code):
         _statusAnswer(from, code);
       case AppEvent_SubscriberProfiles():

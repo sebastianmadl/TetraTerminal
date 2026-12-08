@@ -125,7 +125,7 @@ void main() {
 
   testWidgets('a status for us: in the sender\'s conversation, unread, big over the card for 5 s', (t) async {
     final m = _model();
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: false, assign: false));
     final msg = m.messages.last;
     expect((msg.peer, msg.statusValue, msg.unread, msg.group), (2635277, 0x8001, true, false));
     expect(m.statusShown?.status, 0x8001);
@@ -136,7 +136,7 @@ void main() {
     await t.pump(const Duration(seconds: 5, milliseconds: 100));
     expect(find.byKey(const ValueKey('status-shown')), findsNothing);
     // To a group: filed under the group with the sender.
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x9000, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x9000, acked: true, assign: false));
     expect((m.messages.last.peer, m.messages.last.from, m.messages.last.group), (91, 2635277, true));
     await t.pump(const Duration(seconds: 6));
   });
@@ -144,7 +144,7 @@ void main() {
   testWidgets('a call back request waits on the Radio tab until called or dismissed', (t) async {
     final m = _model();
     int? called;
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: statusCallback, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: statusCallback, acked: false, assign: false));
     expect(m.statusShown, isNull);
     expect(m.callbackRequest?.from, 2635277);
     await t.pumpWidget(_app(m, Scaffold(body: TalkgroupsScreen(onCall: (i) => called = i))));
@@ -153,7 +153,7 @@ void main() {
     await t.pump();
     expect(called, 2635277);
     expect(find.byKey(const ValueKey('callback-request')), findsNothing);
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: statusCallbackUrgent, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: statusCallbackUrgent, acked: false, assign: false));
     await t.pump();
     expect(find.text('Urgent call back request'), findsOneWidget);
     await t.tap(find.byTooltip('Dismiss'));
@@ -168,13 +168,15 @@ void main() {
     m.sendStatus(9001, 0x8001);
     await t.pumpWidget(_app(m, const Scaffold(body: TalkgroupsScreen())));
     expect(t.widget<Text>(find.byKey(const ValueKey('my-status'))).data, 'Einsatzbereit');
-    // From a radio, to a group, or a reserved value: the own status stays.
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: false));
-    m.handleEvent(const AppEvent.statusReceived(from: 9001, to: 91, status: 0x8002, acked: true));
-    m.handleEvent(const AppEvent.statusReceived(from: 9001, to: 2320997, status: statusCallback, acked: false));
+    // From a radio (to us or to a group) or a reserved value: the own status stays.
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: false, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x8002, acked: true, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 9001, to: 2320997, status: statusCallback, acked: false, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 91, status: statusCallback, acked: true, assign: false));
     expect(m.myStatus!.statusValue, 0x8001);
+    expect(m.messages.any((x) => x.setsOwnStatus), isFalse);
     // PDF 5.1: sender ISSI 9000 (in dispatch) sends 0x8002 to the app: our status now.
-    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: false, assign: false));
     await t.pump();
     expect((m.messages.last.peer, m.messages.last.outgoing, m.messages.last.unread), (9000, false, true));
     expect(m.myStatus!.statusValue, 0x8002);
@@ -189,6 +191,25 @@ void main() {
     expect(back.setsOwnStatus, isTrue);
     m.sendStatus(9001, 0x8001);
     expect(m.myStatus!.statusValue, 0x8001);
+    // The dispatcher sends one to a group of ours: we follow, filed under the group.
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 91, status: 0x8002, acked: true, assign: false));
+    expect((m.messages.last.peer, m.messages.last.group, m.messages.last.setsOwnStatus), (91, true, true));
+    expect(m.myStatus!.statusValue, 0x8002);
+    // A dispatch console (9001, not the server's sender address) sends to the
+    // group: only shown, the server does not book it either.
+    m.handleEvent(const AppEvent.statusReceived(from: 9001, to: 91, status: 0x8001, acked: true, assign: false));
+    expect((m.messages.last.setsOwnStatus, m.myStatus!.statusValue), (false, 0x8002));
+    // brew-server 26.12.40 marks what the dashboard assigns: the field decides,
+    // whatever the sender address is.
+    m.handleEvent(const AppEvent.statusReceived(from: 4711, to: 91, status: 0x8001, acked: false, assign: true));
+    expect((m.messages.last.setsOwnStatus, m.myStatus!.statusValue), (true, 0x8001));
+    m.handleEvent(const AppEvent.statusReceived(from: 4711, to: 2320997, status: statusCallback, acked: true, assign: true));
+    expect(m.messages.last.setsOwnStatus, isFalse, reason: 'never a reserved value');
+    // What we sent ourselves does not come back as an order.
+    m.settings.issi = 9000;
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 91, status: 0x8002, acked: true, assign: true));
+    expect(m.messages.last.setsOwnStatus, isFalse);
+    m.settings.issi = 2320997;
     m.contacts.contacts.add(Contact(9000, 'LS Wien'));
     expect(m.nameOf(9000), 'LS Wien');
     await t.pump(const Duration(seconds: 6));
@@ -199,22 +220,22 @@ void main() {
     m.settings.pocPttEnabled = true;
     expect(m.ledState, 'off');
     // From a radio, to a group, a reserved value: no notice.
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: true));
-    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 91, status: 0x8002, acked: true));
-    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: statusCallback, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: true, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x8002, acked: true, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: statusCallback, acked: true, assign: false));
     expect((m.statusAssigned, m.ledState), (false, 'off'));
-    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: true, assign: false));
     expect((m.statusAssigned, m.ledState), (true, 'notice'));
     await t.pump(const Duration(seconds: 4));
     expect(m.ledState, 'notice');
     // A second one starts the 5 s again.
-    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8001, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8001, acked: true, assign: false));
     await t.pump(const Duration(seconds: 4));
     expect(m.ledState, 'notice');
     await t.pump(const Duration(seconds: 2));
     expect((m.statusAssigned, m.ledState), (false, 'off'));
     // Radio buttons off: the LED is not ours.
-    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: true));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8002, acked: true, assign: false));
     m.settings.pocPttEnabled = false;
     expect(m.ledState, 'off');
     await t.pump(const Duration(seconds: 6));
@@ -226,14 +247,14 @@ void main() {
     m.statusSink = (to, s) => sent.add((to, s));
     expect(Settings().statusAutoAck, isTrue, reason: 'on by default');
     m.settings.statusAutoAck = false;
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: false, assign: false));
     expect(sent, isEmpty);
     m.settings.statusAutoAck = true;
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x8001, acked: false));
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: true));
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0xFE07, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 91, status: 0x8001, acked: false, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8001, acked: true, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0xFE07, acked: false, assign: false));
     expect(sent, isEmpty);
-    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: false, assign: false));
     expect(sent, [(2635277, statusAck)]);
     expect(m.messages.where((x) => x.outgoing), isEmpty, reason: 'the acknowledgement is no own status');
   });

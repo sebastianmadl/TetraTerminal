@@ -102,13 +102,16 @@ pub fn is_status_answer(value: u16) -> bool {
 
 /// uuid, status and `acked` of a `SERVICE_STATUS_MSG`. `None` for the accept
 /// (`{}`), broken JSON or a missing / out of range field. Unknown fields are
-/// ignored; a missing `acked` is false.
-pub fn parse_status_msg(json: &str) -> Option<(Uuid, u16, bool)> {
+/// ignored; a missing `acked` is false. `assign` (brew-server 26.12.40 /
+/// public 1.22.39): the dispatcher assigns this status from the dashboard;
+/// only the server sets it, a missing one is false.
+pub fn parse_status_msg(json: &str) -> Option<(Uuid, u16, bool, bool)> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let uuid = Uuid::parse_str(v.get("uuid")?.as_str()?).ok()?;
     let status = u16::try_from(v.get("status")?.as_u64()?).ok()?;
     let acked = v.get("acked").and_then(|a| a.as_bool()).unwrap_or(false);
-    Some((uuid, status, acked))
+    let assign = v.get("assign").and_then(|a| a.as_bool()).unwrap_or(false);
+    Some((uuid, status, acked, assign))
 }
 
 /// Names our next SDS (same uuid) as a status. A terminal always sends `acked: false`.
@@ -640,15 +643,17 @@ mod tests {
         let Message::Service { kind: SERVICE_STATUS_MSG, json } = parse(&w).unwrap() else { panic!() };
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(v, serde_json::json!({"uuid":"fc906938-91a4-4d1e-bc91-97ea2d9d807e","status":32770,"acked":false}));
-        assert_eq!(parse_status_msg(&json), Some((id, 0x8002, false)));
+        assert_eq!(parse_status_msg(&json), Some((id, 0x8002, false, false)));
     }
 
     #[test]
     fn status_msg_parse_ignores_unknown_and_rejects_broken() {
         let id = "fc906938-91a4-4d1e-bc91-97ea2d9d807e";
         let u = Uuid::parse_str(id).unwrap();
-        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":65024,"acked":true,"x":[1]}}"#)), Some((u, 0xFE00, true)));
-        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":32769}}"#)), Some((u, 0x8001, false)));
+        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":65024,"acked":true,"x":[1]}}"#)), Some((u, 0xFE00, true, false)));
+        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":32769}}"#)), Some((u, 0x8001, false, false)));
+        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":32772,"acked":false,"assign":true}}"#)), Some((u, 0x8004, false, true)));
+        assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":32772,"assign":"yes"}}"#)), Some((u, 0x8004, false, false)));
         assert_eq!(parse_status_msg("{}"), None);
         assert_eq!(parse_status_msg(r#"{"uuid":"nope","status":1}"#), None);
         assert_eq!(parse_status_msg(&format!(r#"{{"uuid":"{id}","status":65536}}"#)), None);

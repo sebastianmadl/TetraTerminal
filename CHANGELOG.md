@@ -9,6 +9,35 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.3 (2026-12-08)
+
+- Changing the talkgroup by hand (list, knob) now ends the call heard on
+  the device: its audio stops at once and the radio is on the new group.
+  Before, the call that ran kept playing until it was over. With scanning
+  the old group stays affiliated, so the conversation there is kept silent
+  until that group has been quiet for 15 seconds, otherwise its next over
+  would pull the radio straight back; after that it is scanned as usual.
+  Going back to the group ends the silence at once. An emergency call
+  (priority 15) is always heard. Without scanning the old group is left
+  and its call is over for the app.
+- A status the dispatcher sends from the server's dashboard to a group
+  becomes the own status of every app in that group, like one sent to the
+  app's ISSI since 1.9.1: the line under the callsign jumps to it, the LED
+  and the vibration of 1.9.2 apply. brew-server 26.12.40 / public 1.22.39
+  marks such a status with `"assign":true` in `SERVICE_STATUS_MSG` and
+  books it for the apps in the group itself; the app follows the field.
+  On an older server it takes a status from the server's sender address
+  (the last of the dispatch addresses) as assigned. A status a radio or
+  another app sends is only shown, also from a dispatch console's address
+  (before, any dispatch address counted for a status to the app's ISSI).
+  A group status is still never acknowledged.
+- A status the dispatcher assigns plays its own tone (three rising notes,
+  `status_assigned.wav`, made by `tool/make_ringtones.py`) instead of the
+  message tone: while the app is on screen and as the sound of the
+  notification otherwise. Android has a notification category "Assigned
+  status" for it. Needs "Notify on new messages" on, like before.
+  *(not yet verified on a device)*
+
 ## 1.9.2 (2026-12-07)
 
 - A status the dispatcher assigns to the app (the one that becomes the own

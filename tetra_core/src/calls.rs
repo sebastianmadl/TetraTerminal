@@ -128,25 +128,69 @@ pub struct CallEngine {
     private: Option<PrivateCall>,
     tx: Option<Tx>,
     focus: Option<Uuid>,
+    /// The talkgroup the user switched away from while a call ran there, and
+    /// until when its calls stay silent (see [`LEFT_GROUP_HOLD`]).
+    left: Option<(u32, Instant)>,
 }
+
+/// Changing the talkgroup by hand ends the call heard on the device. With
+/// scanning the old group is still affiliated, so the conversation there is
+/// kept silent until it has been quiet for this long; otherwise its next over
+/// would pull the radio straight back. Emergency calls are always heard.
+pub const LEFT_GROUP_HOLD: Duration = Duration::from_secs(15);
 
 impl CallEngine {
     pub fn new(cfg: CallConfig) -> Self {
-        Self { cfg, selected_group: None, groups: Vec::new(), activity: BTreeMap::new(), private: None, tx: None, focus: None }
+        Self { cfg, selected_group: None, groups: Vec::new(), activity: BTreeMap::new(), private: None, tx: None, focus: None, left: None }
     }
 
     pub fn issi(&self) -> u32 {
         self.cfg.issi
     }
-    pub fn set_groups(&mut self, groups: Vec<u32>, selected: Option<u32>) {
+    pub fn set_groups(&mut self, groups: Vec<u32>, selected: Option<u32>) -> Vec<Output> {
         self.groups = groups;
-        self.selected_group = selected.or(self.groups.first().copied());
+        let selected = selected.or(self.groups.first().copied());
+        let mut out = Vec::new();
+        self.change_group(selected);
+        // A call on a group we are no longer in is over for us.
+        let my_tx = match &self.tx {
+            Some(Tx::Group { gssi, .. }) => Some(*gssi),
+            _ => None,
+        };
+        let gone: Vec<u32> = self.activity.keys().copied().filter(|g| !self.groups.contains(g) && Some(*g) != my_tx).collect();
+        for gssi in gone {
+            if let Some(a) = self.activity.remove(&gssi) {
+                out.push(Output::Event(CallEvent::GroupTxEnded { gssi, id: a.id, cause: 0 }));
+            }
+        }
+        self.refocus(&mut out);
+        out
     }
     pub fn select_group(&mut self, gssi: u32) -> Vec<Output> {
-        self.selected_group = Some(gssi);
+        self.change_group(Some(gssi));
         let mut out = Vec::new();
         self.refocus(&mut out);
         out
+    }
+
+    /// The user picked another talkgroup: the group call heard right now is
+    /// left, the radio is on the new group at once.
+    fn change_group(&mut self, selected: Option<u32>) {
+        if selected == self.selected_group {
+            return;
+        }
+        let heard = self.focus.and_then(|f| self.activity.values().find(|a| a.id == f)).map(|a| a.gssi);
+        self.selected_group = selected;
+        match heard {
+            Some(g) if Some(g) != selected => self.left = Some((g, Instant::now() + LEFT_GROUP_HOLD)),
+            _ if self.left.is_some_and(|(g, _)| Some(g) == selected) => self.left = None,
+            _ => {}
+        }
+    }
+
+    /// Whether a call on `gssi` stays silent because the user left that group.
+    fn is_left(&self, a: &GroupActivity) -> bool {
+        !a.is_emergency() && self.left.is_some_and(|(g, until)| g == a.gssi && Instant::now() < until)
     }
     pub fn selected_group(&self) -> Option<u32> {
         self.selected_group
@@ -564,6 +608,15 @@ impl CallEngine {
     /// group call of strictly higher priority is active; among group calls the
     /// highest priority wins, ties go to the selected talkgroup.
     fn refocus(&mut self, out: &mut Vec<Output>) {
+        // While the group we left keeps talking it stays silent; once it has
+        // been quiet for the hold time it is scanned again.
+        if let Some((g, until)) = self.left {
+            if Instant::now() >= until {
+                self.left = None;
+            } else if self.activity.contains_key(&g) {
+                self.left = Some((g, Instant::now() + LEFT_GROUP_HOLD));
+            }
+        }
         let my_tx = match &self.tx {
             Some(Tx::Group { id, .. }) => Some(*id),
             _ => None,
@@ -571,7 +624,7 @@ impl CallEngine {
         let best_group = self
             .activity
             .values()
-            .filter(|a| Some(a.id) != my_tx)
+            .filter(|a| Some(a.id) != my_tx && !self.is_left(a))
             .max_by_key(|a| (a.priority, Some(a.gssi) == self.selected_group, std::cmp::Reverse(a.last_seen)));
         let private = self.private.as_ref().filter(|c| c.state == PrivateState::Connected);
         let focus = match (private, best_group) {
@@ -680,6 +733,62 @@ mod tests {
         let em = Uuid::new_v4();
         e.on_message(&group_tx(em, PEER, TG, 15));
         assert_eq!(e.focus(), Some(em));
+    }
+
+    #[test]
+    fn changing_the_group_leaves_the_call_heard() {
+        let mut e = engine();
+        let a = Uuid::new_v4();
+        e.on_message(&group_tx(a, PEER, TG, 1));
+        assert_eq!(e.focus(), Some(a));
+        // The user turns to 92 (still scanning TG): the call is silent at once.
+        let out = e.select_group(92);
+        assert!(out.contains(&Output::Event(CallEvent::Focus(None))));
+        assert_eq!((e.selected_group(), e.focus()), (Some(92), None));
+        // The next over of that conversation does not pull the radio back ...
+        e.on_message(&cc(p::CALL_GROUP_IDLE, a, CallPayload::Cause(0)));
+        let a2 = Uuid::new_v4();
+        e.on_message(&group_tx(a2, PEER, TG, 1));
+        assert_eq!(e.focus(), None);
+        // ... a call on the new group is heard, and an emergency on the old one too.
+        let b = Uuid::new_v4();
+        e.on_message(&group_tx(b, 2040009, 92, 1));
+        assert_eq!(e.focus(), Some(b));
+        e.on_message(&cc(p::CALL_GROUP_IDLE, b, CallPayload::Cause(0)));
+        e.on_message(&cc(p::CALL_GROUP_IDLE, a2, CallPayload::Cause(0)));
+        let em = Uuid::new_v4();
+        e.on_message(&group_tx(em, PEER, TG, PRIORITY_EMERGENCY));
+        assert_eq!(e.focus(), Some(em));
+        e.on_message(&cc(p::CALL_GROUP_IDLE, em, CallPayload::Cause(0)));
+        // Quiet for the hold time: the group is scanned again.
+        e.left = e.left.map(|(g, _)| (g, Instant::now()));
+        let a3 = Uuid::new_v4();
+        e.on_message(&group_tx(a3, PEER, TG, 1));
+        assert_eq!(e.focus(), Some(a3));
+        // Going back to the group that was left ends the silence at once.
+        e.select_group(TG);
+        assert_eq!(e.focus(), Some(a3));
+        e.select_group(92);
+        assert_eq!(e.focus(), None);
+        e.select_group(TG);
+        assert_eq!(e.focus(), Some(a3));
+    }
+
+    #[test]
+    fn a_call_on_a_group_we_left_for_good_is_over() {
+        let mut e = engine();
+        let a = Uuid::new_v4();
+        e.on_message(&group_tx(a, PEER, TG, 1));
+        // Scan off: only the new group stays affiliated.
+        let out = e.set_groups(vec![92], Some(92));
+        assert!(out.contains(&Output::Event(CallEvent::GroupTxEnded { gssi: TG, id: a, cause: 0 })));
+        assert!(out.contains(&Output::Event(CallEvent::Focus(None))));
+        assert_eq!(e.group_activity().count(), 0);
+        // The same groups again (a list edit): a running call is kept.
+        let b = Uuid::new_v4();
+        e.on_message(&group_tx(b, 2040009, 92, 1));
+        assert!(e.set_groups(vec![92, TG], Some(92)).is_empty());
+        assert_eq!(e.focus(), Some(b));
     }
 
     #[test]

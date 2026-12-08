@@ -122,7 +122,8 @@ pub enum AppEvent {
     /// `{"list":[{"value","name","color"}],"dispatch":[…]}`; replaces the last one.
     StatusList { json: String },
     /// A status for our ISSI or a group `to`. `acked`: the network already answered the sender.
-    StatusReceived { from: u32, to: u32, status: u16, acked: bool },
+    /// `assign`: the dispatcher assigns it from the server's dashboard (it becomes our own status).
+    StatusReceived { from: u32, to: u32, status: u16, acked: bool, assign: bool },
     /// The network's answer to a status we sent to `from`: 0xFE00 accepted,
     /// 0xFE05 not reachable, other 0xFE01 to 0xFE1F refused.
     StatusAnswer { from: u32, code: u16 },
@@ -195,7 +196,7 @@ fn convert(e: ClientEvent) -> AppEvent {
         ClientEvent::GroupAccess { json } => AppEvent::GroupAccess { json },
         ClientEvent::EmergencyCleared { issi, by } => AppEvent::EmergencyCleared { issi, by },
         ClientEvent::StatusList { json } => AppEvent::StatusList { json },
-        ClientEvent::StatusReceived { from, to, status, acked } => AppEvent::StatusReceived { from, to, status, acked },
+        ClientEvent::StatusReceived { from, to, status, acked, assign } => AppEvent::StatusReceived { from, to, status, acked, assign },
         ClientEvent::StatusAnswer { from, code } => AppEvent::StatusAnswer { from, code },
         ClientEvent::LinkQuality(q) => {
             AppEvent::LinkQuality { rtt_ms: q.rtt_ms, missed: q.missed, jitter_ms: q.jitter_ms, frames: q.frames, late_frames: q.late, stalls: q.stalls }

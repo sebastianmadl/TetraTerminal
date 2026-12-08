@@ -93,7 +93,8 @@ class TetraCallPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHa
             "message" -> {
                 val title = call.argument<String>("title") ?: ""
                 val text = call.argument<String>("text") ?: ""
-                if (resumed) MessageNotification.sound(context) else MessageNotification.show(context, call.argument<Int>("peer") ?: 0, title, text)
+                val assigned = call.argument<Boolean>("assigned") ?: false
+                if (resumed) MessageNotification.sound(context, assigned) else MessageNotification.show(context, call.argument<Int>("peer") ?: 0, title, text, assigned)
                 result.success(null)
             }
             "messagePermission" -> result.success(null)

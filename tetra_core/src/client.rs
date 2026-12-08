@@ -163,7 +163,7 @@ pub enum ClientEvent {
     /// A pre-coded status for our ISSI or a group (`status-msg`): the 16 bit
     /// SDS that came right after its `SERVICE_STATUS_MSG`. `acked`: the
     /// network already answered the sender.
-    StatusReceived { from: u32, to: u32, status: u16, acked: bool },
+    StatusReceived { from: u32, to: u32, status: u16, acked: bool, assign: bool },
     /// The network's answer (0xFE00 to 0xFE1F) from an address we sent a
     /// status to within [`STATUS_ANSWER_WINDOW`]; matched to the newest one.
     StatusAnswer { from: u32, code: u16 },
@@ -254,7 +254,7 @@ struct Session {
     /// The server offered `status-msg` on this connection.
     status_msg: bool,
     /// SDS uuid -> (status, acked, when) from a `SERVICE_STATUS_MSG`, until its SDS comes.
-    status_marks: HashMap<Uuid, (u16, bool, Instant)>,
+    status_marks: HashMap<Uuid, (u16, bool, bool, Instant)>,
     /// Statuses we sent: (to, when), for matching the network's answer.
     status_sent: Vec<(u32, Instant)>,
     pinger: Pinger,
@@ -443,7 +443,8 @@ impl Session {
                 msgs.extend(self.affiliation(p::SUB_AFFILIATE, &added));
                 self.out.extend(msgs);
                 self.cfg.groups = groups.clone();
-                self.engine.set_groups(groups, selected);
+                let o = self.engine.set_groups(groups, selected);
+                self.apply(o)
             }
             Command::SetGroupNetworks(n) => self.cfg.group_networks = n,
             Command::SendText { local_id, to, text, immediate, request_report } => {
@@ -543,8 +544,8 @@ impl Session {
             }
             Message::Service { kind: p::SERVICE_STATUS_MSG, json } if self.status_msg => {
                 // Broken JSON (and an echo of the accept) is dropped.
-                if let Some((id, status, acked)) = p::parse_status_msg(json) {
-                    self.status_marks.insert(id, (status, acked, Instant::now()));
+                if let Some((id, status, acked, assign)) = p::parse_status_msg(json) {
+                    self.status_marks.insert(id, (status, acked, assign, Instant::now()));
                 }
             }
             Message::Service { kind: p::SERVICE_STATUS_LIST, json } if self.status_msg => self.emit(ClientEvent::StatusList { json: json.clone() }),
@@ -577,9 +578,9 @@ impl Session {
         // Network-level delivery report back toward the originator.
         self.out.push(p::build_frame(p::FRAME_SDS_REPORT, &id, 8, &[0]));
         // Named as a status: only when the 16 bits are the ones the message named.
-        let named = self.status_marks.remove(&id).filter(|(status, _, _)| data.len() == 2 && u16::from_be_bytes([data[0], data[1]]) == *status);
-        if let Some((status, acked, _)) = named {
-            self.on_status(from, to, status, acked);
+        let named = self.status_marks.remove(&id).filter(|(status, _, _, _)| data.len() == 2 && u16::from_be_bytes([data[0], data[1]]) == *status);
+        if let Some((status, acked, assign, _)) = named {
+            self.on_status(from, to, status, acked, assign);
             return;
         }
         match sds::parse_incoming(data) {
@@ -602,7 +603,7 @@ impl Session {
     }
 
     /// A named status: an answer to one we sent, or a status for the app.
-    fn on_status(&mut self, from: u32, to: u32, status: u16, acked: bool) {
+    fn on_status(&mut self, from: u32, to: u32, status: u16, acked: bool, assign: bool) {
         if p::is_status_answer(status) {
             let now = Instant::now();
             self.status_sent.retain(|(_, t)| now.duration_since(*t) < STATUS_ANSWER_WINDOW);
@@ -616,7 +617,7 @@ impl Session {
             }
             return;
         }
-        self.emit(ClientEvent::StatusReceived { from, to, status, acked });
+        self.emit(ClientEvent::StatusReceived { from, to, status, acked, assign });
     }
 
     /// End of our transmission: send the padded tail and everything still
@@ -679,7 +680,7 @@ impl Session {
         let o = self.engine.tick(Instant::now());
         self.apply(o);
         self.sds_headers.retain(|_, (_, _, t)| t.elapsed() < SDS_HEADER_TTL);
-        self.status_marks.retain(|_, (_, _, t)| t.elapsed() < STATUS_MARK_TTL);
+        self.status_marks.retain(|_, (_, _, _, t)| t.elapsed() < STATUS_MARK_TTL);
         self.status_sent.retain(|(_, t)| t.elapsed() < STATUS_ANSWER_WINDOW);
     }
 }
@@ -994,11 +995,17 @@ mod tests {
         s.status_msg = true;
         // PDF case 1: a radio sends 0x8001 to the app.
         status_in(&mut s, 2040002, 2040001, 0x8001, false);
-        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 2040001, status: 0x8001, acked: false });
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 2040001, status: 0x8001, acked: false, assign: false });
         assert_eq!(s.out.last().unwrap()[..2], [p::CLASS_FRAME, p::FRAME_SDS_REPORT], "the SDS is still confirmed to the network");
         // Case 2: to group 91, already answered by the station.
         status_in(&mut s, 2040002, 91, 0x8003, true);
-        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 91, status: 0x8003, acked: true });
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 91, status: 0x8003, acked: true, assign: false });
+        // The dashboard assigns one to a group (brew-server 26.12.40): `assign` comes along.
+        let id = Uuid::new_v4();
+        s.incoming(&p::build_service(p::SERVICE_STATUS_MSG, &format!(r#"{{"uuid":"{id}","status":32772,"acked":false,"assign":true}}"#)));
+        s.incoming(&p::build_short_transfer(&id, 9000, 91));
+        s.incoming(&p::build_frame(p::FRAME_SDS_TRANSFER, &id, 16, &0x8004u16.to_be_bytes()));
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 9000, to: 91, status: 0x8004, acked: false, assign: true });
         // Plain 16 bits, a broken message, and bits that differ from the message are no status.
         plain_16(&mut s, 2040002, 2040001, 0x8001);
         s.incoming(&p::build_service(p::SERVICE_STATUS_MSG, "{broken"));
@@ -1010,7 +1017,7 @@ mod tests {
         assert!(s.status_marks.is_empty(), "every mark is used up by its SDS");
         // A callback request is a status like any other for the app.
         status_in(&mut s, 2040002, 2040001, 0xFEFF, false);
-        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 2040001, status: 0xFEFF, acked: false });
+        assert_eq!(rx.try_recv().unwrap(), ClientEvent::StatusReceived { from: 2040002, to: 2040001, status: 0xFEFF, acked: false, assign: false });
     }
 
     #[test]
@@ -1020,7 +1027,7 @@ mod tests {
         s.command(Command::SendStatus { to: 2040002, status: 0x8002 });
         assert_eq!(kinds(&s.out), vec![(p::CLASS_SERVICE, p::SERVICE_STATUS_MSG), (p::CLASS_CALL_CONTROL, p::CALL_SHORT_TRANSFER), (p::CLASS_FRAME, p::FRAME_SDS_TRANSFER)]);
         let Message::Service { json, .. } = p::parse(&s.out[0]).unwrap() else { panic!() };
-        let (uuid, status, acked) = p::parse_status_msg(&json).unwrap();
+        let (uuid, status, acked, _) = p::parse_status_msg(&json).unwrap();
         assert_eq!((status, acked), (0x8002, false));
         let Message::CallControl { id, payload: CallPayload::ShortTransfer { source, destination, .. }, .. } = p::parse(&s.out[1]).unwrap() else { panic!() };
         assert_eq!((id, source, destination), (uuid, 2040001, 2040002));

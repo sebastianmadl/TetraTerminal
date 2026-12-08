@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the ring tones bundled with the iOS app (ios_ringtones/*.wav).
+"""Writes the tones bundled with the app (ios_ringtones/*.wav; the status
+tone also as an Android resource of the tetra_call plugin).
 
 The tones are synthesised here, so there is nothing to license. The system
 call screen loops the file, so each one ends with its own pause.
@@ -33,8 +34,8 @@ def tone(freqs, seconds, attack=0.008, release=0.02, decay=0.0, tremolo=0.0):
     return out
 
 
-def write(name, samples):
-    with wave.open(f"ios_ringtones/{name}.wav", "wb") as w:
+def write(name, samples, path=None):
+    with wave.open(path or f"ios_ringtones/{name}.wav", "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(RATE)
@@ -69,3 +70,11 @@ beeps = []
 for _ in range(3):
     beeps += tone([(1200, 1.0)], 0.12) + silence(0.12)
 write("ring_beacon", beeps + silence(1.8))
+
+# The dispatcher assigned a new status: three rising notes, played once.
+assigned = []
+for f in (880.0, 1108.73, 1318.51):
+    assigned += tone([(f, 1.0), (2 * f, 0.25)], 0.16) + silence(0.04)
+assigned += silence(0.1)
+write("status_assigned", assigned)
+write("status_assigned", assigned, "packages/tetra_call/android/src/main/res/raw/tetra_status_assigned.wav")

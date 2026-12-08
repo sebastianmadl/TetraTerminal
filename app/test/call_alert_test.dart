@@ -178,6 +178,18 @@ void main() {
     expect(m.unreadMessages(2629001), 1);
   });
 
+  test('a status the dispatcher assigns alerts with its own tone, one from a radio with the message tone', () async {
+    final m = TerminalModel(Settings()..issi = 2320997);
+    m.handleEvent(const AppEvent.statusList(json: '{"list":[{"value":32769,"name":"Free","color":"green"}],"dispatch":[9001,9000]}'));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 2320997, status: 0x8001, acked: true, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 9000, to: 91, status: 0x8001, acked: true, assign: false));
+    m.handleEvent(const AppEvent.statusReceived(from: 2629001, to: 91, status: 0x8001, acked: true, assign: false));
+    await settle();
+    final alerts = calls.where((c) => c.method == 'message').map((c) => c.arguments as Map).toList();
+    expect([for (final a in alerts) (a['peer'], a['assigned'])], [(9000, true), (91, true), (91, false)]);
+    await Future<void>.delayed(TerminalModel.statusNoticeTime + const Duration(milliseconds: 200));
+  }, timeout: const Timeout(Duration(seconds: 20)));
+
   test('message alerts can be switched off', () async {
     final m = TerminalModel(Settings()
       ..issi = 2320997

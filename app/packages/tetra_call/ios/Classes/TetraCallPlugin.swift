@@ -120,14 +120,25 @@ public final class TetraCallPlugin: NSObject, FlutterPlugin, CXProviderDelegate 
       request(CXEndCallAction(call: uuid), result)
     case "message":
       // A received text message: the tone alone while the app is on screen,
-      // a notification with sound otherwise.
+      // a notification with sound otherwise. A status the dispatcher assigned
+      // has its own tone (status_assigned.wav in the app bundle).
+      let assigned = args["assigned"] as? Bool ?? false
+      let tone = "status_assigned.wav"
+      let bundled = assigned && Bundle.main.url(forResource: tone, withExtension: nil) != nil
       if UIApplication.shared.applicationState == .active {
-        AudioServicesPlaySystemSound(1007)
+        if bundled, let url = Bundle.main.url(forResource: tone, withExtension: nil) {
+          var id: SystemSoundID = 0
+          AudioServicesCreateSystemSoundID(url as CFURL, &id)
+          let sound = id
+          AudioServicesPlaySystemSoundWithCompletion(sound) { AudioServicesDisposeSystemSoundID(sound) }
+        } else {
+          AudioServicesPlaySystemSound(1007)
+        }
       } else {
         let content = UNMutableNotificationContent()
         content.title = args["title"] as? String ?? ""
         content.body = args["text"] as? String ?? ""
-        content.sound = .default
+        content.sound = bundled ? UNNotificationSound(named: UNNotificationSoundName(rawValue: tone)) : .default
         let peer = args["peer"] as? Int ?? 0
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "sds-\(peer)", content: content, trigger: nil))
       }
