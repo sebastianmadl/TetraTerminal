@@ -276,6 +276,10 @@ class Settings {
 
   /// Tone and notification for a received text message (SDS).
   bool messageAlert = true;
+
+  /// Message, status and in-app ring tones go out like the radio audio (media
+  /// volume, also in silent mode) instead of as notification sounds.
+  bool alertsOverMedia = false;
   /// Answer a status sent to us with 0xFE00 "acknowledged" (status-msg).
   /// On by default since 1.9.1 (Sebastian 2026-12-07); stored under a new
   /// key so installs of 1.9.0 get the new default.
@@ -436,6 +440,7 @@ class Settings {
       ..liveActivity = j['liveActivity'] ?? true
       ..ringIncoming = j['ringIncoming'] ?? true
       ..messageAlert = j['messageAlert'] ?? true
+      ..alertsOverMedia = j['alertMedia'] ?? false
       ..statusAutoAck = j['statusAck'] ?? true
       ..ringtoneUri = j['ringtoneUri']
       ..language = j['language']
@@ -527,6 +532,7 @@ class Settings {
         'liveActivity': liveActivity,
         'ringIncoming': ringIncoming,
         'messageAlert': messageAlert,
+        'alertMedia': alertsOverMedia,
         'statusAck': statusAutoAck,
         'ringtoneUri': ringtoneUri,
         'language': language,

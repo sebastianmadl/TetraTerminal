@@ -25,6 +25,13 @@
 
 ## What's new
 
+### 1.9.4 (2026-12-08)
+
+- New switch "Tones over the media channel" (Settings > Calls and
+  background > Messages): message, status and ring tones then sound like
+  the radio audio, at media volume and also in silent mode, instead of as
+  notification sounds.
+
 ### 1.9.3 (2026-12-08)
 
 - Changing the talkgroup ends the call you are hearing: the radio is on the
@@ -41,14 +48,6 @@
   lights its top LED orange for 5 seconds and the device vibrates. The
   message tone plays as for every received status (Android, PoC and iPhone;
   Settings > Calls and background > Messages).
-
-### 1.9.1 (2026-12-07)
-
-- A status the dispatcher assigns to you from the server becomes your own
-  status: the line under your callsign jumps to it. It is shown with
-  "Dispatch" as its sender (over the group card, in Messages and in the
-  notification).
-- A status sent to you is acknowledged to its sender (can be switched off).
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 

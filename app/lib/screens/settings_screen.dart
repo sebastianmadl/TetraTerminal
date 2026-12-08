@@ -429,6 +429,15 @@ class CallSettings extends StatelessWidget {
                 set(() => s.messageAlert = v);
               },
             ),
+            SwitchRow(
+              title: 'Tones over the media channel',
+              subtitle: 'Message, status and ring tones sound like the radio audio: at media volume and also in silent mode',
+              value: s.alertsOverMedia,
+              onChanged: (v) => set(() {
+                s.alertsOverMedia = v;
+                m.callAlert.toneRoute(media: v);
+              }),
+            ),
             // Only on a server with status messages (status-msg).
             if (m.extensions.contains(extStatusMsg))
               SwitchRow(

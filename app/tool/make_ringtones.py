@@ -78,3 +78,8 @@ for f in (880.0, 1108.73, 1318.51):
 assigned += silence(0.1)
 write("status_assigned", assigned)
 write("status_assigned", assigned, "packages/tetra_call/android/src/main/res/raw/tetra_status_assigned.wav")
+
+# A text message, when the tones go over the media channel: two notes.
+message = tone([(1046.5, 1.0), (2093.0, 0.2)], 0.12) + silence(0.03) + tone([(1318.51, 1.0), (2637.0, 0.2)], 0.18) + silence(0.1)
+write("message_tone", message)
+write("message_tone", message, "packages/tetra_call/android/src/main/res/raw/tetra_message_tone.wav")

@@ -102,6 +102,12 @@ class CallAlert {
   Future<void> message({required int peer, required String title, required String text, bool assigned = false}) =>
       _call<void>('message', {'peer': peer, 'title': title, 'text': text, 'assigned': assigned});
 
+  /// Where the app's tones go: false = as notification sounds (silent in
+  /// silent mode, notification volume), true = like the radio audio (media
+  /// volume, also in silent mode). Message and status tone; on Android also
+  /// the ring tone while the app is on screen.
+  Future<void> toneRoute({required bool media}) => _call<void>('toneRoute', {'media': media});
+
   /// iOS: asks once for the permission to show message notifications.
   Future<void> messagePermission() => _call<void>('messagePermission', null);
 

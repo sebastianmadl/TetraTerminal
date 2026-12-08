@@ -42,6 +42,9 @@ class TetraCallPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHa
     private var inCall = false
     private var pickResult: MethodChannel.Result? = null
 
+    /** The app's tones go over the media stream instead of the notification stream. */
+    private var media = false
+
     private class Ring(val id: String, val name: String, val sub: String?, val emergency: Boolean, val ringtone: String?, val labels: List<String>?)
     /** The call that is ringing right now. */
     private var ring: Ring? = null
@@ -94,7 +97,12 @@ class TetraCallPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHa
                 val title = call.argument<String>("title") ?: ""
                 val text = call.argument<String>("text") ?: ""
                 val assigned = call.argument<Boolean>("assigned") ?: false
-                if (resumed) MessageNotification.sound(context, assigned) else MessageNotification.show(context, call.argument<Int>("peer") ?: 0, title, text, assigned)
+                if (resumed) MessageNotification.sound(context, assigned, media) else MessageNotification.show(context, call.argument<Int>("peer") ?: 0, title, text, assigned, media)
+                result.success(null)
+            }
+            // Tones as notification sounds (false) or like the radio audio (true).
+            "toneRoute" -> {
+                media = call.argument<Boolean>("media") ?: false
                 result.success(null)
             }
             "messagePermission" -> result.success(null)
@@ -119,7 +127,7 @@ class TetraCallPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHa
         val r = ring ?: return false
         if (resumed) {
             CallNotification.cancel(context)
-            RingPlayer.start(context, r.ringtone)
+            RingPlayer.start(context, r.ringtone, media)
             return true
         }
         RingPlayer.stop()

@@ -9,6 +9,22 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.4 (2026-12-08)
+
+- "Tones over the media channel" (Settings > Calls and background >
+  Messages, off by default). Off, as before: the message tone and the tone
+  of an assigned status are notification sounds, silent in silent mode and
+  at notification volume. On: the app plays them itself like the radio
+  audio, at media volume and also in silent mode; the message tone is then
+  the app's own (two notes, `message_tone.wav`), and the notification that
+  shows while the app is not on screen stays quiet (Android: category
+  "Messages (tone over media)"). Android and PoC radios: the ring tone of
+  an incoming private call follows the switch while the app is on screen;
+  the call notification in the background and the iPhone's call screen
+  keep ringing through the system. iPhone: where the app cannot start the
+  tone itself, the notification sound is used as before.
+  *(not yet verified on a device)*
+
 ## 1.9.3 (2026-12-08)
 
 - Changing the talkgroup by hand (list, knob) now ends the call heard on

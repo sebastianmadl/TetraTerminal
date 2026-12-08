@@ -818,5 +818,8 @@ const german = <String, String>{
   'Not reachable': 'Nicht erreichbar',
   'Refused': 'Abgelehnt',
   'Acknowledge statuses': 'Status bestätigen',
+  'Tones over the media channel': 'Töne über den Medienkanal',
+  'Message, status and ring tones sound like the radio audio: at media volume and also in silent mode':
+      'Nachrichten-, Status- und Klingelton klingen wie der Funk: in Medienlautstärke und auch bei Lautlos',
   'Answers a status sent to you with "acknowledged" (0xFE00)': 'Beantwortet einen Status an dich mit „angenommen“ (0xFE00)',
 };

@@ -15,7 +15,8 @@ import android.util.Log
  * Rings inside the app: used while the app is on screen, where the call
  * screen shows the call and a call notification on top would only double it.
  * Follows the ringer mode like the notification does (silent: nothing,
- * vibrate: vibration only).
+ * vibrate: vibration only), unless the tones go over the media stream:
+ * then it rings at media volume in every ringer mode.
  */
 object RingPlayer {
     private const val TAG = "TetraCall"
@@ -25,15 +26,15 @@ object RingPlayer {
 
     val ringing: Boolean get() = player != null || vibrator != null
 
-    private fun attributes() = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+    private fun attributes(media: Boolean = false) = AudioAttributes.Builder()
+        .setUsage(if (media) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
 
-    fun start(ctx: Context, ringtone: String?) {
+    fun start(ctx: Context, ringtone: String?, media: Boolean = false) {
         stop()
         val mode = (ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
-        if (mode == AudioManager.RINGER_MODE_SILENT) return
+        if (mode == AudioManager.RINGER_MODE_SILENT && !media) return
         try {
             @Suppress("DEPRECATION")
             val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
@@ -49,11 +50,11 @@ object RingPlayer {
         } catch (e: Exception) {
             Log.w(TAG, "no vibration: $e")
         }
-        if (mode != AudioManager.RINGER_MODE_NORMAL) return
+        if (mode != AudioManager.RINGER_MODE_NORMAL && !media) return
         val uri = ringtone?.let { Uri.parse(it) } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE) ?: return
         try {
             player = MediaPlayer().apply {
-                setAudioAttributes(attributes())
+                setAudioAttributes(attributes(media))
                 setDataSource(ctx, uri)
                 isLooping = true
                 prepare()

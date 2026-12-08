@@ -603,6 +603,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       }
       ..onAudio = _onCallAudio
       ..listen();
+    unawaited(callAlert.toneRoute(media: settings.alertsOverMedia));
     // iOS asks once whether message notifications may be shown.
     if (settings.messageAlert && Settings.firstStartPrompts && defaultTargetPlatform == TargetPlatform.iOS) {
       unawaited(callAlert.messagePermission());

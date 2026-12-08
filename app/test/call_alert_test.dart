@@ -190,6 +190,17 @@ void main() {
     await Future<void>.delayed(TerminalModel.statusNoticeTime + const Duration(milliseconds: 200));
   }, timeout: const Timeout(Duration(seconds: 20)));
 
+  test('tones over the media channel: stored, off by default, and told to the platform', () async {
+    expect(Settings().alertsOverMedia, isFalse);
+    SharedPreferences.setMockInitialValues({});
+    expect((await Settings.load()).alertsOverMedia, isFalse);
+    await (Settings()..alertsOverMedia = true).save();
+    expect((await Settings.load()).alertsOverMedia, isTrue);
+    await CallAlert().toneRoute(media: true);
+    final c = calls.where((c) => c.method == 'toneRoute').single;
+    expect(c.arguments, {'media': true});
+  });
+
   test('message alerts can be switched off', () async {
     final m = TerminalModel(Settings()
       ..issi = 2320997

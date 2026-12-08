@@ -19,33 +19,45 @@ object MessageNotification {
     private const val TAG = "TetraCall"
     private const val CHANNEL = "tetra_message"
     private const val CHANNEL_STATUS = "tetra_status"
+    private const val CHANNEL_QUIET = "tetra_message_quiet"
     private const val BASE_ID = 4800
 
-    /** The tone for a status the dispatcher assigned (res/raw, made by tool/make_ringtones.py). */
-    private fun statusTone(ctx: Context): Uri = Uri.parse("android.resource://${ctx.packageName}/${R.raw.tetra_status_assigned}")
+    /** The app's own tones (res/raw, made by tool/make_ringtones.py). */
+    private fun raw(ctx: Context, id: Int): Uri = Uri.parse("android.resource://${ctx.packageName}/$id")
+    private fun statusTone(ctx: Context) = raw(ctx, R.raw.tetra_status_assigned)
 
-    private fun attributes() = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+    private fun attributes(media: Boolean = false) = AudioAttributes.Builder()
+        .setUsage(if (media) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_NOTIFICATION)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
+
+    private fun play(ctx: Context, uri: Uri, media: Boolean) {
+        MediaPlayer().apply {
+            setAudioAttributes(attributes(media))
+            setDataSource(ctx, uri)
+            setOnCompletionListener { it.release() }
+            setOnErrorListener { mp, _, _ -> mp.release(); true }
+            prepare()
+            start()
+        }
+    }
 
     /**
      * App on screen: only the tone, the app shows the message itself.
      * [assigned]: the dispatcher gave us a new status, which has its own tone.
+     * [media]: over the media stream (media volume, also in silent mode)
+     * instead of as a notification sound.
      */
-    fun sound(ctx: Context, assigned: Boolean = false) {
+    fun sound(ctx: Context, assigned: Boolean = false, media: Boolean = false) {
         try {
+            if (media) {
+                play(ctx, if (assigned) statusTone(ctx) else raw(ctx, R.raw.tetra_message_tone), true)
+                return
+            }
             val mode = (ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.ringerMode
             if (mode != null && mode != AudioManager.RINGER_MODE_NORMAL) return
             if (assigned) {
-                MediaPlayer().apply {
-                    setAudioAttributes(attributes())
-                    setDataSource(ctx, statusTone(ctx))
-                    setOnCompletionListener { it.release() }
-                    setOnErrorListener { mp, _, _ -> mp.release(); true }
-                    prepare()
-                    start()
-                }
+                play(ctx, statusTone(ctx), false)
                 return
             }
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return
@@ -55,16 +67,25 @@ object MessageNotification {
         }
     }
 
-    fun show(ctx: Context, peer: Int, title: String, text: String, assigned: Boolean = false) {
+    fun show(ctx: Context, peer: Int, title: String, text: String, assigned: Boolean = false, media: Boolean = false) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        val channel = if (assigned) CHANNEL_STATUS else CHANNEL
+        // Over the media stream the app plays the tone itself: the notification stays quiet.
+        if (media) sound(ctx, assigned, true)
+        val channel = if (media) CHANNEL_QUIET else if (assigned) CHANNEL_STATUS else CHANNEL
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(channel) == null) {
             nm.createNotificationChannel(
-                if (assigned) NotificationChannel(channel, "Assigned status", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "A status the dispatcher assigned to you"
-                    setSound(statusTone(ctx), attributes())
-                } else NotificationChannel(channel, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Received text messages (SDS)"
+                when (channel) {
+                    CHANNEL_QUIET -> NotificationChannel(channel, "Messages (tone over media)", NotificationManager.IMPORTANCE_HIGH).apply {
+                        description = "Received messages and statuses while the app plays their tone itself"
+                        setSound(null, null)
+                    }
+                    CHANNEL_STATUS -> NotificationChannel(channel, "Assigned status", NotificationManager.IMPORTANCE_HIGH).apply {
+                        description = "A status the dispatcher assigned to you"
+                        setSound(statusTone(ctx), attributes())
+                    }
+                    else -> NotificationChannel(channel, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
+                        description = "Received text messages (SDS)"
+                    }
                 }
             )
         }
@@ -73,7 +94,7 @@ object MessageNotification {
             PendingIntent.getActivity(ctx, 10, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
         @Suppress("DEPRECATION")
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, channel) else Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, channel) else Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH).setDefaults(if (media) Notification.DEFAULT_VIBRATE else Notification.DEFAULT_ALL)
         val n = b.setSmallIcon(R.drawable.tetra_call_ic_message)
             .setContentTitle(title)
             .setContentText(text)

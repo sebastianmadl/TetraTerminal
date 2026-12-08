@@ -64,6 +64,18 @@ public final class TetraCallPlugin: NSObject, FlutterPlugin, CXProviderDelegate 
       .sorted()
   }
 
+  /// The app's tones go out like the radio audio instead of as notification sounds.
+  private var media = false
+  private var tonePlayer: AVAudioPlayer?
+
+  /// Plays a bundled tone through the app's audio session. False when the
+  /// file is missing or playback did not start.
+  private func playTone(_ name: String) -> Bool {
+    guard let url = Bundle.main.url(forResource: name, withExtension: nil), let p = try? AVAudioPlayer(contentsOf: url) else { return false }
+    tonePlayer = p
+    return p.play()
+  }
+
   /// Plays a ring tone once, for choosing one in the settings.
   private func preview(_ name: String?) {
     player?.stop()
@@ -125,8 +137,14 @@ public final class TetraCallPlugin: NSObject, FlutterPlugin, CXProviderDelegate 
       let assigned = args["assigned"] as? Bool ?? false
       let tone = "status_assigned.wav"
       let bundled = assigned && Bundle.main.url(forResource: tone, withExtension: nil) != nil
+      // Over the media channel: the app plays the tone itself, like the radio
+      // audio (also with the silent switch on). Where that does not start,
+      // the notification sound below is used as before.
+      let played = media && playTone(assigned ? tone : "message_tone.wav")
       if UIApplication.shared.applicationState == .active {
-        if bundled, let url = Bundle.main.url(forResource: tone, withExtension: nil) {
+        if played {
+          // nothing more
+        } else if bundled, let url = Bundle.main.url(forResource: tone, withExtension: nil) {
           var id: SystemSoundID = 0
           AudioServicesCreateSystemSoundID(url as CFURL, &id)
           let sound = id
@@ -138,10 +156,13 @@ public final class TetraCallPlugin: NSObject, FlutterPlugin, CXProviderDelegate 
         let content = UNMutableNotificationContent()
         content.title = args["title"] as? String ?? ""
         content.body = args["text"] as? String ?? ""
-        content.sound = bundled ? UNNotificationSound(named: UNNotificationSoundName(rawValue: tone)) : .default
+        content.sound = played ? nil : (bundled ? UNNotificationSound(named: UNNotificationSoundName(rawValue: tone)) : .default)
         let peer = args["peer"] as? Int ?? 0
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "sds-\(peer)", content: content, trigger: nil))
       }
+      result(nil)
+    case "toneRoute":
+      media = args["media"] as? Bool ?? false
       result(nil)
     case "messagePermission":
       UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
