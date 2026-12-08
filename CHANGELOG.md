@@ -9,6 +9,16 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.6 (2026-12-08)
+
+- PoC radios, status LED: the interval of the green idle flash is a number
+  field now instead of the choice 3 / 5 / 10 s (Settings > Keys and
+  accessories > "Idle flash every (seconds)"): 0.2 to 30 seconds in steps
+  of 0.1, typed with a point or a comma (1.5, 1,5, ,5). The default is 2 s
+  instead of 10 s, which is about what a Motorola MTP6650 does (1.5 to 2 s,
+  measured on one). An interval set in 1.9.5 is kept. The flash itself
+  stays 0.1 s. *(not yet verified on a device)*
+
 ## 1.9.5 (2026-12-08)
 
 - PoC radios with a status LED (Hytera firmware, P60): the LED follows the

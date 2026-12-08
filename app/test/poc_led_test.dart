@@ -50,7 +50,11 @@ void main() {
     m.handleEvent(const AppEvent.connecting());
     expect(m.ledSignal, (color: 'tx', on: 500, off: 500));
     m.link = LinkState.online;
-    expect(m.ledSignal, (color: 'rx', on: 100, off: 9900));
+    expect(m.ledSignal, (color: 'rx', on: 100, off: 1900), reason: 'every 2 s, like an MTP6650');
+    m.settings.pocLedIdleSeconds = 1.5;
+    expect(m.ledSignal, (color: 'rx', on: 100, off: 1400));
+    m.settings.pocLedIdleSeconds = 0.2;
+    expect(m.ledSignal, (color: 'rx', on: 100, off: 100));
     m.settings.pocLedIdleSeconds = 3;
     expect(m.ledSignal, (color: 'rx', on: 100, off: 2900));
     // Powering up: orange for 2 s, then the state of the connection.
@@ -62,7 +66,7 @@ void main() {
 
   testWidgets('calls: green in use, red on transmit, orange blinking for an incoming call, orange for a refused PTT', (t) async {
     final m = model()..link = LinkState.online;
-    const idle = (color: 'rx', on: 100, off: 9900);
+    const idle = (color: 'rx', on: 100, off: 1900);
     m.handleEvent(const AppEvent.groupTxStarted(gssi: 91, talker: 2635277, talkerName: null, priority: 1, emergency: false, callId: 'c1'));
     m.handleEvent(const AppEvent.audioFocus(callId: 'c1'));
     expect(m.ledSignal, green);
@@ -103,13 +107,18 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     Settings.secrets = _Secrets();
     final fresh = await Settings.load();
-    expect((fresh.pocLed, fresh.pocLedIdleSeconds), (true, 10));
+    expect((fresh.pocLed, fresh.pocLedIdleSeconds), (true, 2.0));
     await (Settings()
           ..pocLed = false
-          ..pocLedIdleSeconds = 5)
+          ..pocLedIdleSeconds = 1.5)
         .save();
     final back = await Settings.load();
-    expect((back.pocLed, back.pocLedIdleSeconds), (false, 5));
-    expect(Settings.validLedIdle(7), 10);
+    expect((back.pocLed, back.pocLedIdleSeconds), (false, 1.5));
+    // What 1.9.5 stored (whole seconds) is kept; nonsense falls back or is clamped.
+    expect([Settings.validLedIdle(10), Settings.validLedIdle(null), Settings.validLedIdle(0), Settings.validLedIdle(99), Settings.validLedIdle(1.26)], [10.0, 2.0, 0.2, 30.0, 1.3]);
+    // Typed with a comma or a point, also without the leading zero.
+    expect([for (final t in ['2', '1,5', '1.5', ',5', '.2', ' 30 ', '0,25']) Settings.parseLedIdle(t)], [2.0, 1.5, 1.5, 0.5, 0.2, 30.0, 0.3]);
+    expect([for (final t in ['', 'x', '0', '0,1', '31', '-2', '1,5,2']) Settings.parseLedIdle(t)], List.filled(7, null));
+    expect([Settings.ledIdleText(2), Settings.ledIdleText(1.5), Settings.ledIdleText(10)], ['2', '1.5', '10']);
   });
 }

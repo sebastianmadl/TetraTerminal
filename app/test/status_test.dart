@@ -219,7 +219,7 @@ void main() {
     final m = _model();
     m.settings.pocPttEnabled = true;
     const orange = (color: 'notice', on: 0, off: 0);
-    const idle = (color: 'rx', on: 100, off: 9900);
+    const idle = (color: 'rx', on: 100, off: 1900);
     expect(m.ledSignal, idle);
     // From a radio, to a group, a reserved value: no notice.
     m.handleEvent(const AppEvent.statusReceived(from: 2635277, to: 2320997, status: 0x8002, acked: true, assign: false));

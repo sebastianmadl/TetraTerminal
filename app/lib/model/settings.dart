@@ -315,9 +315,26 @@ class Settings {
   /// TETRA hand-held, see [TerminalModel.ledSignal]). On by default.
   bool pocLed = true;
 
-  /// Seconds between two flashes while online and idle (3, 5 or 10).
-  int pocLedIdleSeconds = 10;
-  static int validLedIdle(int v) => const [3, 5, 10].contains(v) ? v : 10;
+  /// Seconds between two flashes while online and idle: 0.2 to 30 in steps
+  /// of 0.1. A Motorola MTP6650 flashes about every 2 s (Sebastian measured
+  /// 1.5 to 2 s on his radio, 2026-12-08).
+  double pocLedIdleSeconds = ledIdleDefault;
+  static const ledIdleDefault = 2.0, ledIdleMin = 0.2, ledIdleMax = 30.0;
+  static double validLedIdle(num? v) =>
+      v == null || v.isNaN ? ledIdleDefault : ((v.clamp(ledIdleMin, ledIdleMax) * 10).round() / 10);
+
+  /// What the user typed as the interval: "2", "1.5", "1,5", ",5". Null when
+  /// it is no number or outside 0.2 to 30.
+  static double? parseLedIdle(String text) {
+    final t = text.trim().replaceAll(',', '.');
+    final v = double.tryParse(t.startsWith('.') ? '0$t' : t);
+    if (v == null || v.isNaN) return null;
+    final r = (v * 10).round() / 10;
+    return r < ledIdleMin || r > ledIdleMax ? null : r;
+  }
+
+  /// The interval as the field shows it: "2", "1.5".
+  static String ledIdleText(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
   /// Device profile ([PocProfile.id]); 'custom' uses the fields below.
   String pocProfile = PocProfile.hyteraP60.id;
   bool get pocCustom => pocProfile == PocProfile.customId;
@@ -465,7 +482,7 @@ class Settings {
       ..headsetAddress = j['headsetAddress'] ?? ''
       ..pocPttEnabled = j['pocPttEnabled'] ?? false
       ..pocLed = j['pocLed'] ?? true
-      ..pocLedIdleSeconds = validLedIdle((j['pocLedIdle'] as num?)?.toInt() ?? 10)
+      ..pocLedIdleSeconds = validLedIdle(j['pocLedIdle'] as num?)
       // Settings from before the profiles: taught keys stay as a custom profile.
       ..pocProfile = j['pocProfile'] ??
           ((j['pocPttKeyCode'] ?? 0) != 0 || (j['pocPttDownAction'] ?? '') != '' || (j['knobNextKey'] ?? 0) != 0 || (j['knobPrevKey'] ?? 0) != 0

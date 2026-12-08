@@ -821,7 +821,9 @@ const german = <String, String>{
   'Status LED': 'Status-LED',
   'Hytera radios: green flash online, steady green on receive, red on transmit, red blinking while connecting, orange for an incoming call or a refused PTT':
       'Hytera-Geräte: grüner Blitzer online, grün bei Empfang, rot beim Senden, rot blinkend beim Verbinden, orange bei ankommendem Ruf oder abgelehnter PTT',
-  'Idle flash every': 'Ruhe-Blitzer alle',
+  'Idle flash every (seconds)': 'Ruhe-Blitzer alle (Sekunden)',
+  '0.2 to 30, e.g. 1.5': '0,2 bis 30, z. B. 1,5',
+  '0.2 to 30 seconds': '0,2 bis 30 Sekunden',
   'Tones over the media channel': 'Töne über den Medienkanal',
   'Message, status and ring tones sound like the radio audio: at media volume and also in silent mode':
       'Nachrichten-, Status- und Klingelton klingen wie der Funk: in Medienlautstärke und auch bei Lautlos',

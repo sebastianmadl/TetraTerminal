@@ -728,11 +728,17 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                   onChanged: (v) => set(() => s.pocLed = v),
                 ),
                 if (s.pocLed)
-                  LabeledSegments<int>(
-                    label: 'Idle flash every',
-                    items: const {3: '3 s', 5: '5 s', 10: '10 s'},
-                    value: s.pocLedIdleSeconds,
-                    onChanged: (v) => set(() => s.pocLedIdleSeconds = v),
+                  FieldRow(
+                    key: const ValueKey('led-idle'),
+                    label: 'Idle flash every (seconds)',
+                    initial: Settings.ledIdleText(s.pocLedIdleSeconds),
+                    hint: '0.2 to 30, e.g. 1.5',
+                    keyboard: const TextInputType.numberWithOptions(decimal: true),
+                    validator: (v) => Settings.parseLedIdle(v ?? '') == null ? tr('0.2 to 30 seconds') : null,
+                    onChanged: (v) {
+                      final secs = Settings.parseLedIdle(v);
+                      if (secs != null) set(() => s.pocLedIdleSeconds = secs);
+                    },
                   ),
                 if (s.pocCustom) ...[
                   Tile(

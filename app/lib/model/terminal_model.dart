@@ -491,7 +491,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     if (heard != null || call?.state == 'connected') return const (color: 'rx', on: 0, off: 0);
     if (pttDenied != null || statusAssigned || _ledStarting) return const (color: 'notice', on: 0, off: 0);
     return switch (link) {
-      LinkState.online => (color: 'rx', on: ledFlashMs, off: settings.pocLedIdleSeconds * 1000 - ledFlashMs),
+      LinkState.online => (color: 'rx', on: ledFlashMs, off: (settings.pocLedIdleSeconds * 1000).round() - ledFlashMs),
       LinkState.connecting => const (color: 'tx', on: 500, off: 500),
       LinkState.offline => _wantOnline ? const (color: 'tx', on: 0, off: 0) : ledOff,
     };

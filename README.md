@@ -25,6 +25,12 @@
 
 ## What's new
 
+### 1.9.6 (2026-12-08)
+
+- PoC radios: the green idle flash of the status LED now comes every 2 s
+  like on a TETRA hand-held, and the interval can be typed freely from
+  0.2 to 30 seconds, also with decimals (1.5).
+
 ### 1.9.5 (2026-12-08)
 
 - PoC radios (Hytera P60): the status LED shows the state of the radio
@@ -41,16 +47,6 @@
   background > Messages): message, status and ring tones then sound like
   the radio audio, at media volume and also in silent mode, instead of as
   notification sounds.
-
-### 1.9.3 (2026-12-08)
-
-- Changing the talkgroup ends the call you are hearing: the radio is on the
-  new group at once instead of staying on the old call until it is over.
-- A status the dispatcher sends from the server to a group you are in
-  becomes your own status too (brew-server 26.12.40 / public 1.22.39 marks
-  it with `assign`). One a radio sends to the group is only shown.
-- An assigned status has its own tone (three rising notes) on Android, PoC
-  radios and iPhone, so it stands out from a text message.
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 

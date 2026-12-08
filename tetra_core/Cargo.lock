@@ -1094,7 +1094,7 @@ dependencies = [
 
 [[package]]
 name = "tetra_core"
-version = "1.9.5"
+version = "1.9.6"
 dependencies = [
  "cc",
  "flutter_rust_bridge",
