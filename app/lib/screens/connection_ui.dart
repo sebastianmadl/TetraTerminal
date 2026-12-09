@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -125,15 +126,19 @@ class ConnectionSheet extends StatefulWidget {
 
 class _ConnectionSheetState extends State<ConnectionSheet> {
   late final TerminalModel _m = context.read<TerminalModel>();
+  Timer? _tick;
 
   @override
   void initState() {
     super.initState();
     _m.watchQuality(true);
+    // The connected time counts up while the sheet is open.
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
   }
 
   @override
   void dispose() {
+    _tick?.cancel();
     _m.watchQuality(false);
     super.dispose();
   }
@@ -245,6 +250,8 @@ class _ConnectionSheetState extends State<ConnectionSheet> {
                   )),
                   SizedBox(height: small ? 8 : 12),
                   card(Column(children: [
+                    row('Connected for', connectedFor(online ? m.connectedSince : null, DateTime.now()), hint: 'Since the last connect'),
+                    div,
                     row('Ping', ping == null ? '–' : '$ping ms',
                         hint: 'Time to the server and back', grade: ping == null || ping < LinkQuality.goodMs ? 4 : ping < LinkQuality.fairMs ? 2 : 1),
                     div,
@@ -398,4 +405,16 @@ class PingGraph extends CustomPainter {
 
   @override
   bool shouldRepaint(PingGraph old) => true;
+}
+
+/// How long the connection has been up: "–", "42 s", "5 min 03 s", "2 h 07 min".
+String connectedFor(DateTime? since, DateTime now) {
+  if (since == null) return '–';
+  final d = now.difference(since);
+  if (d.isNegative) return '0 s';
+  final h = d.inHours, m = d.inMinutes % 60, sec = d.inSeconds % 60;
+  String two(int v) => v.toString().padLeft(2, '0');
+  if (h > 0) return '$h h ${two(m)} min';
+  if (d.inMinutes > 0) return '${d.inMinutes} min ${two(sec)} s';
+  return '$sec s';
 }

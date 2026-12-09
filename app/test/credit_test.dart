@@ -17,4 +17,9 @@ void main() {
       expect(find.text('CREATOR'), findsOneWidget);
     });
   }
+
+  testWidgets('a credit can say up to which version someone worked', (t) async {
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: Credit(name: 'ysamouhos', github: 'ysamouhos', note: 'up to version 1.3.0'))));
+    expect(find.text('up to version 1.3.0'), findsOneWidget);
+  });
 }

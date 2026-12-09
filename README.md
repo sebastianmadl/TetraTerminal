@@ -25,6 +25,17 @@
 
 ## What's new
 
+### 1.9.7 (2026-12-09)
+
+- PoC LED idle flash like a Motorola MTP6650 (50 ms every 2 s),
+  or every 3, 5, 10 or 30 s.
+- The connection sheet shows how long you have been connected.
+- About: developers in a new order, sebastianmadl first, then ysamouhos
+  with the version he worked up to (1.3.0).
+- PoC radios: "LED test" under Settings > Keys and accessories switches the
+  radio's own LED patterns one by one, to find the ones that keep blinking
+  with the screen locked.
+
 ### 1.9.6 (2026-12-08)
 
 - PoC radios: the green idle flash of the status LED now comes every 2 s
@@ -40,13 +51,6 @@
   private call. Orange: PTT refused, a new status from the dispatcher, the
   app starting. On by default; switch and flash interval (3, 5, 10 s)
   under Settings > Keys and accessories.
-
-### 1.9.4 (2026-12-08)
-
-- New switch "Tones over the media channel" (Settings > Calls and
-  background > Messages): message, status and ring tones then sound like
-  the radio audio, at media volume and also in silent mode, instead of as
-  notification sounds.
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 

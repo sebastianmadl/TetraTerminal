@@ -818,12 +818,18 @@ const german = <String, String>{
   'Not reachable': 'Nicht erreichbar',
   'Refused': 'Abgelehnt',
   'Acknowledge statuses': 'Status bestätigen',
+  'Connected for': 'Verbunden seit',
+  'LED test': 'LED-Test',
+  'The radio\'s own LED patterns, to see which blink by themselves': 'Die eigenen LED-Muster des Funkgeräts, um zu sehen, welche von selbst blinken',
+  'This device does not let the app set that pattern.': 'Dieses Gerät lässt die App dieses Muster nicht setzen.',
+  'Tap a pattern to switch it on, tap it again to switch it off. Then lock the screen: a pattern that keeps blinking evenly is made by the radio itself. Leaving the page gives the LED back to the app.':
+      'Tipp ein Muster an, um es einzuschalten, nochmal, um es auszuschalten. Dann den Bildschirm sperren: ein Muster, das gleichmäßig weiterblinkt, macht das Funkgerät selbst. Beim Verlassen der Seite bekommt die App die LED zurück.',
+  'Since the last connect': 'Seit dem letzten Verbinden',
+  'up to version {0}': 'bis Version {0}',
   'Status LED': 'Status-LED',
   'Hytera radios: green flash online, steady green on receive, red on transmit, red blinking while connecting, orange for an incoming call or a refused PTT':
       'Hytera-Geräte: grüner Blitzer online, grün bei Empfang, rot beim Senden, rot blinkend beim Verbinden, orange bei ankommendem Ruf oder abgelehnter PTT',
-  'Idle flash every (seconds)': 'Ruhe-Blitzer alle (Sekunden)',
-  '0.2 to 30, e.g. 1.5': '0,2 bis 30, z. B. 1,5',
-  '0.2 to 30 seconds': '0,2 bis 30 Sekunden',
+  'Idle flash': 'Ruhe-Blitzer alle',
   'Tones over the media channel': 'Töne über den Medienkanal',
   'Message, status and ring tones sound like the radio audio: at media volume and also in silent mode':
       'Nachrichten-, Status- und Klingelton klingen wie der Funk: in Medienlautstärke und auch bei Lautlos',

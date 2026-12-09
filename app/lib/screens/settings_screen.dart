@@ -156,9 +156,10 @@ class SettingsScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text('TETRA Terminal v$appVersion · © 2026', style: const TextStyle(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 6),
-                  const Credit(role: 'Developers', name: 'ysamouhos', github: 'ysamouhos'),
+                  const Credit(role: 'Developers', name: 'sebastianmadl (OE4SXM)', github: 'sebastianmadl'),
                   const SizedBox(height: 8),
-                  const Credit(name: 'sebastianmadl (OE4SXM)', github: 'sebastianmadl'),
+                  // Wrote the original app up to 1.3.0.
+                  Credit(name: 'ysamouhos', github: 'ysamouhos', note: tr('up to version {0}', ['1.3.0'])),
                   const SizedBox(height: 6),
                   if (m.extensions.isNotEmpty) Text(tr('Server offers: {0}', [m.extensions.join(', ')]), style: const TextStyle(fontSize: 11)),
                   if (s.basestation && m.link != LinkState.offline)
@@ -728,17 +729,22 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                   onChanged: (v) => set(() => s.pocLed = v),
                 ),
                 if (s.pocLed)
-                  FieldRow(
+                  Tile(
                     key: const ValueKey('led-idle'),
-                    label: 'Idle flash every (seconds)',
-                    initial: Settings.ledIdleText(s.pocLedIdleSeconds),
-                    hint: '0.2 to 30, e.g. 1.5',
-                    keyboard: const TextInputType.numberWithOptions(decimal: true),
-                    validator: (v) => Settings.parseLedIdle(v ?? '') == null ? tr('0.2 to 30 seconds') : null,
-                    onChanged: (v) {
-                      final secs = Settings.parseLedIdle(v);
-                      if (secs != null) set(() => s.pocLedIdleSeconds = secs);
+                    title: 'Idle flash',
+                    subtitle: _ledIdleLabel(s.pocLedIdleSeconds),
+                    onTap: () async {
+                      final v = await showActions<double>(context, title: 'Idle flash', actions: [
+                        for (final c in Settings.ledIdleChoices) SheetAction(_ledIdleLabel(c), c),
+                      ]);
+                      if (v != null && mounted) set(() => s.pocLedIdleSeconds = v);
                     },
+                  ),
+                if (s.pocLed)
+                  Tile(
+                    title: 'LED test',
+                    subtitle: 'The radio\'s own LED patterns, to see which blink by themselves',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LedTestPage())),
                   ),
                 if (s.pocCustom) ...[
                   Tile(
@@ -846,6 +852,10 @@ class _HardwareSettingsState extends State<HardwareSettings> {
         ],
       );
 
+  /// "2 s (MTP6650)", "10 s": the same in both languages.
+  static String _ledIdleLabel(double secs) =>
+      '${secs.toStringAsFixed(0)} s${secs == Settings.ledIdleDefault ? ' (MTP6650)' : ''}';
+
   static String _keyLabel(int code) => code == 0 ? tr('None. Tap, then press a key to set one') : tr('Key code {0}', [code]);
 
   /// Waits for one hardware key press and stores its code via [set].
@@ -896,7 +906,10 @@ class _HardwareSettingsState extends State<HardwareSettings> {
 /// Role, name and the GitHub profile link below. The link keeps the text colour
 /// (black in light, white in dark mode) and is only underlined.
 class Credit extends StatelessWidget {
-  const Credit({super.key, this.role, required this.name, required this.github});
+  const Credit({super.key, this.role, required this.name, required this.github, this.note});
+
+  /// Small line under the name, e.g. up to which version someone worked.
+  final String? note;
 
   /// Heading above the name; left out for a further name under the same heading.
   final String? role;
@@ -910,6 +923,7 @@ class Credit extends StatelessWidget {
     return Column(children: [
       if (role != null) Text(tr(role!).toUpperCase(), style: TextStyle(color: scheme.outline, fontSize: 10.5, letterSpacing: .6, fontWeight: FontWeight.w600)),
       Text(name, style: TextStyle(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500)),
+      if (note != null) Text(note!, style: TextStyle(color: scheme.outline, fontSize: 11)),
       Semantics(
         link: true,
         label: 'GitHub profile of $github',
@@ -1017,4 +1031,79 @@ class _RxAudioScreenState extends State<RxAudioScreen> {
     context.read<TerminalModel>().settings.save();
     super.deactivate();
   }
+}
+
+/// The LED patterns of Hytera PoC firmware (`UserSettingManager` ids, names
+/// as in the firmware). Some the firmware blinks by itself, which keeps the
+/// rhythm with the screen locked; which ones, and in what colour, only the
+/// radio shows.
+const ledPatterns = <int, String>{
+  1: 'UPGRADING', 2: 'BT_MATCHING_MODE', 3: 'VIDEO_RECORD', 4: 'AUDIO_RECORD',
+  5: 'DEM_DATA_COLLECTING', 6: 'DEM_DATA_COLLECT_EXCEPTION', 7: 'DEM_DATA_COLLECTED_AND_BATTERY_UNDERFILL',
+  8: 'DEM_DATA_COLLECTED_AND_BATTERY_FULL', 9: 'CHARGING_UNDER_10', 10: 'CHARGING_ABOVE_90',
+  11: 'STOP_VIDEO_RECORD', 12: 'STOP_AUDIO_RECORD', 13: 'UPDATE_COMPLETED',
+  14: 'STANDBY_STATUS_AND_BATTERY_ABOVE_10', 15: 'STANDBY_STATUS_AND_BATTERY_LESS_10',
+  16: 'BT_CONNECT_SUCCESS', 17: 'POWER_ON_OR_POWER_OFF', 18: 'POC_CALL_HOLD', 19: 'POC_SEND',
+  20: 'POC_RECEIVE', 21: 'POC_SEND_RECEIVE', 22: 'POLICE_ALARM', 23: 'POC_SEND_VIDEO',
+  24: 'POC_UN_REG', 25: 'CAN_ACCESS_BWC', 26: 'UNAUTHORIZED_ACCESS_BWC', 27: 'TIERED_ALARMS',
+};
+
+/// Switches the firmware's LED patterns one by one, so the user can see on the
+/// radio which ones blink by themselves (also with the screen locked).
+class LedTestPage extends StatefulWidget {
+  const LedTestPage({super.key});
+  @override
+  State<LedTestPage> createState() => _LedTestPageState();
+}
+
+class _LedTestPageState extends State<LedTestPage> {
+  late final TerminalModel _m = context.read<TerminalModel>();
+  int? _on;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _m.setLedTesting(true);
+  }
+
+  @override
+  void dispose() {
+    final id = _on;
+    if (id != null) PocPtt.ledRaw(id, false);
+    _m.setLedTesting(false);
+    super.dispose();
+  }
+
+  Future<void> _pick(int id) async {
+    final old = _on;
+    if (old != null) await PocPtt.ledRaw(old, false);
+    final ok = old == id ? true : await PocPtt.ledRaw(id, true);
+    if (!mounted) return;
+    setState(() {
+      _on = old == id ? null : id;
+      _failed = !ok;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(tr('LED test'))),
+        body: ListView(children: [
+          Section(
+            footer: _failed
+                ? tr('This device does not let the app set that pattern.')
+                : tr('Tap a pattern to switch it on, tap it again to switch it off. Then lock the screen: a pattern that keeps blinking evenly is made by the radio itself. Leaving the page gives the LED back to the app.'),
+            children: [
+              for (final e in ledPatterns.entries)
+                Tile(
+                  key: ValueKey('led-${e.key}'),
+                  title: '${e.key} · ${e.value}',
+                  trailing: _on == e.key ? const Icon(CupertinoIcons.lightbulb_fill) : null,
+                  onTap: () => _pick(e.key),
+                ),
+            ],
+          ),
+        ]),
+      );
 }

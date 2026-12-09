@@ -50,23 +50,21 @@ void main() {
     m.handleEvent(const AppEvent.connecting());
     expect(m.ledSignal, (color: 'tx', on: 500, off: 500));
     m.link = LinkState.online;
-    expect(m.ledSignal, (color: 'rx', on: 100, off: 1900), reason: 'every 2 s, like an MTP6650');
-    m.settings.pocLedIdleSeconds = 1.5;
-    expect(m.ledSignal, (color: 'rx', on: 100, off: 1400));
-    m.settings.pocLedIdleSeconds = 0.2;
-    expect(m.ledSignal, (color: 'rx', on: 100, off: 100));
+    expect(m.ledSignal, (color: 'rx', on: 50, off: 1950), reason: 'a 50 ms flash every 2 s, as measured on an MTP6650');
+    m.settings.pocLedIdleSeconds = 30;
+    expect(m.ledSignal, (color: 'rx', on: 50, off: 29950));
     m.settings.pocLedIdleSeconds = 3;
-    expect(m.ledSignal, (color: 'rx', on: 100, off: 2900));
+    expect(m.ledSignal, (color: 'rx', on: 50, off: 2950));
     // Powering up: orange for 2 s, then the state of the connection.
     m.ledStartingForTest();
     expect(m.ledSignal, orange);
     await t.pump(const Duration(seconds: 3));
-    expect(m.ledSignal, (color: 'rx', on: 100, off: 2900));
+    expect(m.ledSignal, (color: 'rx', on: 50, off: 2950));
   });
 
   testWidgets('calls: green in use, red on transmit, orange blinking for an incoming call, orange for a refused PTT', (t) async {
     final m = model()..link = LinkState.online;
-    const idle = (color: 'rx', on: 100, off: 1900);
+    const idle = (color: 'rx', on: 50, off: 1950);
     m.handleEvent(const AppEvent.groupTxStarted(gssi: 91, talker: 2635277, talkerName: null, priority: 1, emergency: false, callId: 'c1'));
     m.handleEvent(const AppEvent.audioFocus(callId: 'c1'));
     expect(m.ledSignal, green);
@@ -110,15 +108,12 @@ void main() {
     expect((fresh.pocLed, fresh.pocLedIdleSeconds), (true, 2.0));
     await (Settings()
           ..pocLed = false
-          ..pocLedIdleSeconds = 1.5)
+          ..pocLedIdleSeconds = 10)
         .save();
     final back = await Settings.load();
-    expect((back.pocLed, back.pocLedIdleSeconds), (false, 1.5));
-    // What 1.9.5 stored (whole seconds) is kept; nonsense falls back or is clamped.
-    expect([Settings.validLedIdle(10), Settings.validLedIdle(null), Settings.validLedIdle(0), Settings.validLedIdle(99), Settings.validLedIdle(1.26)], [10.0, 2.0, 0.2, 30.0, 1.3]);
-    // Typed with a comma or a point, also without the leading zero.
-    expect([for (final t in ['2', '1,5', '1.5', ',5', '.2', ' 30 ', '0,25']) Settings.parseLedIdle(t)], [2.0, 1.5, 1.5, 0.5, 0.2, 30.0, 0.3]);
-    expect([for (final t in ['', 'x', '0', '0,1', '31', '-2', '1,5,2']) Settings.parseLedIdle(t)], List.filled(7, null));
-    expect([Settings.ledIdleText(2), Settings.ledIdleText(1.5), Settings.ledIdleText(10)], ['2', '1.5', '10']);
+    expect((back.pocLed, back.pocLedIdleSeconds), (false, 10.0));
+    // Only 2 (MTP6650), 3, 5, 10 and 30 s; what 1.9.5 and 1.9.6 stored snaps to the nearest.
+    expect(Settings.ledIdleChoices, [2.0, 3.0, 5.0, 10.0, 30.0]);
+    expect([for (final v in [10, null, 0.2, 1.5, 2.6, 4.5, 7, 99]) Settings.validLedIdle(v)], [10.0, 2.0, 2.0, 2.0, 3.0, 5.0, 5.0, 30.0]);
   });
 }

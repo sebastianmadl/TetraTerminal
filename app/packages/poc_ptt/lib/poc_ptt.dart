@@ -139,6 +139,17 @@ class PocPtt {
     return await _m.invokeMethod<bool>('keyServiceEnabled') ?? false;
   }
 
+  /// LED test page: one of the firmware's own LED patterns by its id
+  /// (Hytera `setLedFlashingMode`), on or off. False where there is none.
+  static Future<bool> ledRaw(int id, bool on) async {
+    if (!supported) return false;
+    try {
+      return await _m.invokeMethod<bool>('ledRaw', {'id': id, 'on': on}) ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Status LED of the radio: 'tx' (red), 'rx' (green), 'notice' (orange) or
   /// 'off'. With [onMs] and [offMs] above 0 it blinks in that rhythm, also
   /// while the screen is off. Returns false where the device has no LED this

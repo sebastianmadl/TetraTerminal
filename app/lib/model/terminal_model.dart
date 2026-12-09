@@ -213,6 +213,9 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   /// The user wants to be online (connected and not disconnected by hand).
   bool _wantOnline = false;
 
+  /// When the current connection to the server came up; null while not online.
+  DateTime? connectedSince;
+
   /// Brew extensions the server offered on the current connection.
   List<String> extensions = const [];
   bool get multiNetwork => extensions.contains('mni');
@@ -497,8 +500,19 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     };
   }
 
-  /// Length of the idle flash.
-  static const ledFlashMs = 100;
+  /// The LED test page is open: the app leaves the LED to it.
+  bool ledTesting = false;
+
+  void setLedTesting(bool on) {
+    ledTesting = on;
+    if (!on) _led = const (color: '', on: -1, off: -1); // forces the next update
+    _updateLed();
+  }
+
+  /// Length of the idle flash: an MTP6650 lights in two frames of a 30 fps
+  /// video, which a flash of 34 to 100 ms can do; 50 ms is Sebastian's
+  /// estimate from watching it (2026-12-09).
+  static const ledFlashMs = 50;
 
   /// The app has just started ("powering up"): orange for a moment.
   bool _ledStarting = false;
@@ -536,7 +550,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   /// Status LED of a PoC radio: red while we transmit, green while we hear
   /// someone (the radio's own colours; Hytera firmware only, see poc_ptt).
   void _updateLed() {
-    if (!PocPtt.supported) return;
+    if (!PocPtt.supported || ledTesting) return;
     final want = ledSignal;
     if (want == _led) return;
     _led = want;
@@ -1048,11 +1062,13 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         statusListFresh = false;
       case AppEvent_Connected():
         link = LinkState.online;
+        connectedSince = DateTime.now();
         lastError = null;
         quality.connected();
         _sosKeyUp();
       case AppEvent_Disconnected(:final reason):
         link = LinkState.offline;
+        connectedSince = null;
         lastError = reason;
         quality.disconnected();
         _qualityLevel = null;

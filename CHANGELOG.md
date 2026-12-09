@@ -9,6 +9,32 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.7 (2026-12-09)
+
+- PoC radios, status LED: the idle flash now copies a Motorola MTP6650,
+  measured frame by frame from a video of one: a green flash every 2.0 s,
+  lit in two frames at 30 fps; the app flashes for 50 ms. That is the new default;
+  "Idle flash" offers 2 s (MTP6650), 3, 5, 10 and 30 s instead of the free
+  number field of 1.9.6. A stored value snaps to the nearest choice.
+  *(not yet verified on a device; the rhythm still drifts with the screen
+  locked, see the LED test below)*
+- Connection sheet (tap the connection pill): new first row "Connected
+  for", counting up every second since the current connection came up
+  ("42 s", "5 min 03 s", "2 h 07 min"); "–" while not connected.
+- Settings, About: the developers are listed sebastianmadl (OE4SXM) first,
+  then ysamouhos with "up to version 1.3.0", the version of the original
+  app he wrote.
+- PoC radios: new "LED test" page under Settings > Keys and accessories
+  (with "Status LED" on). It switches the firmware's own LED patterns
+  (Hytera `setLedFlashingMode` ids 1 to 27, firmware names shown) one at a
+  time while the app leaves the LED alone. Reason: with the screen locked
+  the app's own blinking of 1.9.5 / 1.9.6 loses its rhythm (Android stops
+  the app's timers while the processor sleeps; seen on the P60). A pattern
+  the firmware blinks by itself does not have that problem, so the test
+  shows which ones exist and what they look like. The blink codes
+  themselves are unchanged in this version.
+  *(not yet verified on a device)*
+
 ## 1.9.6 (2026-12-08)
 
 - PoC radios, status LED: the interval of the green idle flash is a number

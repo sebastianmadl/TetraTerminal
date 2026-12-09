@@ -93,6 +93,8 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             "keyServiceAvailable" -> result.success(keyServiceAvailable())
             "lastSeen" -> result.success(PocPttHub.lastSeen)
             "speak" -> { speak(call.argument<String>("text") ?: ""); result.success(null) }
+            // LED test page: one firmware pattern on or off by its id.
+            "ledRaw" -> result.success(setLedRaw(call.argument<Int>("id") ?: 0, call.argument<Boolean>("on") ?: false))
             "led" -> result.success(showLed(call.argument<String>("state") ?: "off", call.argument<Int>("on") ?: 0, call.argument<Int>("off") ?: 0))
             "pocAudio" -> result.success(setPocAudio(call.argument<String>("state") ?: "off"))
             "micInfo" -> result.success(micInfo())
@@ -159,6 +161,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         PocPttHub.enabled = false
         PocPttHub.learning = false
         PocPttHub.releaseIfPressed("stop")
+        clearLedRaw()
         showLed("off", 0, 0)
         setPocAudio("off")
         wake = false
@@ -238,6 +241,31 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         }
     }
 
+    private val ledRawOn = mutableSetOf<Int>()
+
+    /**
+     * Switches one of the firmware's own LED patterns (setLedFlashingMode id)
+     * on or off, for the LED test page. Patterns the firmware blinks itself
+     * keep their rhythm with the screen off.
+     */
+    private fun setLedRaw(id: Int, on: Boolean): Boolean {
+        if (id <= 0) return false
+        showLed("off", 0, 0)
+        if (ledUnavailable) return false
+        return try {
+            ledSet!!.invoke(ledManager, id, on)
+            if (on) ledRawOn.add(id) else ledRawOn.remove(id)
+            true
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    private fun clearLedRaw() {
+        for (id in ledRawOn.toList()) runCatching { ledSet?.invoke(ledManager, id, false) }
+        ledRawOn.clear()
+    }
+
     private val ledHandler = Handler(Looper.getMainLooper())
     private var ledBlink: Runnable? = null
 
@@ -249,6 +277,8 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     private fun showLed(state: String, on: Int, off: Int): Boolean {
         ledBlink?.let { ledHandler.removeCallbacks(it) }
         ledBlink = null
+        // setLed builds the reflection handles on first use; the test page needs them too.
+        if (ledSet == null && !ledUnavailable) setLed("off")
         if (state == "off" || on <= 0 || off <= 0) return setLed(state)
         var lit = false
         val blink = object : Runnable {
