@@ -720,6 +720,11 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
           _onPttInput(pressed ? PttPressed() : PttReleased());
         case PocPttKnob(:final step):
           stepTalkgroup(step);
+        case PocPttKnobMode(:final volume):
+          knobVolume = volume;
+          unawaited(HapticFeedback.selectionClick());
+          unawaited(speak(tr(volume ? 'Volume' : 'Talkgroup')));
+          notifyListeners();
         case PocPttSos(:final pressed):
           if (pressed) {
             // Show the app, so the bar that runs while the key is held is seen.
@@ -744,9 +749,14 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       knobNextKey: keys.knobNext,
       knobPrevKey: keys.knobPrev,
       sosKey: keys.sos,
+      knobToggleKey: keys.knobToggle,
       sosEnabled: settings.sosKeyEnabled,
     );
   }
+
+  /// The knob sets the volume for now (toggled with the radio's key, see
+  /// [PocProfile.knobToggleKey]); the native side resets it on a new key.
+  bool knobVolume = false;
 
   /// The on-screen PTT button (Android can hide it for radios with a hardware PTT).
   bool get showSoftPtt => defaultTargetPlatform != TargetPlatform.android || settings.showPttButton;

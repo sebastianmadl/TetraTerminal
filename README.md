@@ -25,6 +25,12 @@
 
 ## What's new
 
+### 1.9.9 (2026-12-09)
+
+- Hytera PDC680: with the knob on talkgroups, the key below the PTT
+  switches the knob to volume and back, with a spoken "Volume" /
+  "Talkgroup".
+
 ### 1.9.8 (2026-12-09)
 
 - Small screens (PoC radios such as the Hytera PDC680): the tab bar and
@@ -44,12 +50,6 @@
 - PoC radios: "LED test" under Settings > Keys and accessories switches the
   radio's own LED patterns one by one, to find the ones that keep blinking
   with the screen locked.
-
-### 1.9.6 (2026-12-08)
-
-- PoC radios: the green idle flash of the status LED now comes every 2 s
-  like on a TETRA hand-held, and the interval can be typed freely from
-  0.2 to 30 seconds, also with decimals (1.5).
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 

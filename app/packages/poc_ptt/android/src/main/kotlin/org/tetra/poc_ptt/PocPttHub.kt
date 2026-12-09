@@ -22,6 +22,13 @@ object PocPttHub {
      * on radios that report their keys as broadcasts ([FIRMWARE_SOS_KEYS]).
      */
     @Volatile var sosKey: Int = 0
+    /**
+     * Key that switches the knob between talkgroups and volume (0 = none).
+     * While [knobVolume] is on, the knob keys pass through to Android, which
+     * sets the volume with them (PDC680: the knob sends the volume keys).
+     */
+    @Volatile var knobToggleKey: Int = 0
+    @Volatile var knobVolume: Boolean = false
     /** Whether the SOS key is used at all. */
     @Volatile var sosEnabled: Boolean = true
     /** True while the settings screen waits for "press your PTT key now". */
@@ -55,6 +62,14 @@ object PocPttHub {
             return false
         }
         if (!enabled || code == 0) return false
+        if (knobToggleKey != 0 && code == knobToggleKey) {
+            if (down && !repeat) {
+                knobVolume = !knobVolume
+                send(mapOf("type" to "knobMode", "volume" to knobVolume))
+            }
+            return true
+        }
+        if (knobVolume && (code == knobNextKey || code == knobPrevKey)) return false
         if (code == knobNextKey || code == knobPrevKey) {
             if (down) send(mapOf("type" to "knob", "step" to if (code == knobNextKey) 1 else -1))
             return true

@@ -9,6 +9,18 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.9 (2026-12-09)
+
+- Hytera PDC680: while "Knob changes talkgroups" is on, a tap on the key
+  below the PTT (code 301, the camera key by default) switches the knob to
+  volume, the next tap back to talkgroups. The app announces "Volume" /
+  "Talkgroup" (German "Lautstärke" / "Gruppe") and ticks. In volume mode
+  the knob keys (24/25) pass through to Android, which sets the volume as
+  without the app. The key no longer opens the camera while the app uses
+  it. Idea by DK7TD. Native: `PocPttHub.knobToggleKey` / `knobVolume`,
+  event `knobMode`; Dart: `PocPttKnobMode`, `PocProfile.knobToggleKey`.
+  *(not yet verified on a device)*
+
 ## 1.9.8 (2026-12-09)
 
 - PoC radios: new device profile "Hytera PDC680" (Settings > Keys and

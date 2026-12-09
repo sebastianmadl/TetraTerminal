@@ -18,6 +18,13 @@ class PocPttKnob extends PocPttEvent {
   final int step;
 }
 
+/// The knob was switched between talkgroups and volume ([volume] = the knob
+/// now sets the volume).
+class PocPttKnobMode extends PocPttEvent {
+  PocPttKnobMode(this.volume);
+  final bool volume;
+}
+
 /// The SOS (emergency) key went down or up.
 class PocPttSos extends PocPttEvent {
   PocPttSos(this.pressed);
@@ -63,6 +70,7 @@ class PocPtt {
           return switch (m['type']) {
             'learned' => PocPttLearned(m['keyCode'] as int),
             'knob' => PocPttKnob(m['step'] as int),
+            'knobMode' => PocPttKnobMode(m['volume'] as bool),
             'sos' => PocPttSos(m['pressed'] as bool),
             _ => PocPttPress(m['pressed'] as bool, m['source'] as String? ?? 'key'),
           };
@@ -75,6 +83,8 @@ class PocPtt {
   /// [knobPrevKey]: key codes of a rotary knob (0 = none), reported as [PocPttKnob].
   /// [sosKey]: key code of the SOS key, reported as [PocPttSos]; 0 = the
   /// firmware's own SOS key on radios that have one. [sosEnabled] false = no SOS key.
+  /// [knobToggleKey]: key that switches the knob to volume and back (0 = none),
+  /// reported as [PocPttKnobMode].
   static Future<void> configure({
     int keyCode = 0,
     String downAction = '',
@@ -83,6 +93,7 @@ class PocPtt {
     int knobPrevKey = 0,
     int sosKey = 0,
     bool sosEnabled = true,
+    int knobToggleKey = 0,
   }) async {
     if (!supported) return;
     await _m.invokeMethod('configure', {
@@ -94,6 +105,7 @@ class PocPtt {
       'knobPrevKey': knobPrevKey,
       'sosKey': sosKey,
       'sosEnabled': sosEnabled,
+      'knobToggleKey': knobToggleKey,
     });
   }
 

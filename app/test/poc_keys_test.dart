@@ -6,22 +6,23 @@ void main() {
   test('P60: the plugin knows its keys, no codes are passed', () {
     final s = Settings();
     expect(s.pocProfile, PocProfile.hyteraP60.id);
-    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0));
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, knobToggle: 0));
   });
 
   test('PDC680: small key 300 is the PTT, SOS 305; the knob keeps the volume unless switched to groups', () {
     final s = Settings()..setPocProfile(PocProfile.hyteraPdc680.id);
     expect(PocProfile.all.map((p) => p.name), contains('Hytera PDC680'));
-    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 0, knobPrev: 0, sos: 305), reason: 'volume knob left alone');
+    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 0, knobPrev: 0, sos: 305, knobToggle: 0), reason: 'volume knob left alone, camera key too');
     s.knobForGroups = true;
-    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 24, knobPrev: 25, sos: 305), reason: 'clockwise 24 = next group');
+    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 301),
+        reason: 'clockwise 24 = next group; 301 below the PTT switches the knob to volume and back');
   });
 
   test('custom passes the keys taught, starting from the PDC680 codes', () {
     final s = Settings()
       ..setPocProfile(PocProfile.hyteraPdc680.id)
       ..setPocProfile(PocProfile.customId);
-    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 24, knobPrev: 25, sos: 305));
+    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 0));
     s.pocPttKeyCode = 301;
     expect(s.pocKeys.ptt, 301);
   });

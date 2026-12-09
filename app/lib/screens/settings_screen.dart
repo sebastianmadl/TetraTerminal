@@ -725,7 +725,7 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                 if (PocProfile.byId(s.pocProfile)?.knobIsVolume ?? false)
                   SwitchRow(
                     title: 'Knob changes talkgroups',
-                    subtitle: 'The knob then no longer sets the volume',
+                    subtitle: 'The key below the PTT switches the knob to volume and back',
                     value: s.knobForGroups,
                     onChanged: (v) => set(() => s.knobForGroups = v),
                   ),

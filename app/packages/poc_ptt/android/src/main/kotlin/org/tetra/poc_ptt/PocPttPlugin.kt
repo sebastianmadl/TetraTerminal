@@ -82,6 +82,9 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
                 )
                 PocPttHub.knobNextKey = call.argument<Int>("knobNextKey") ?: 0
                 PocPttHub.knobPrevKey = call.argument<Int>("knobPrevKey") ?: 0
+                val toggle = call.argument<Int>("knobToggleKey") ?: 0
+                if (toggle != PocPttHub.knobToggleKey) PocPttHub.knobVolume = false
+                PocPttHub.knobToggleKey = toggle
                 PocPttHub.sosKey = call.argument<Int>("sosKey") ?: 0
                 PocPttHub.sosEnabled = call.argument<Boolean>("sosEnabled") ?: true
                 result.success(null)
