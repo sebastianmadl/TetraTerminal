@@ -358,6 +358,20 @@ class Settings {
   /// Rotary knob key codes (next / previous talkgroup); 0 = none.
   int knobNextKey = 0;
   int knobPrevKey = 0;
+  /// On a radio whose knob is the volume knob ([PocProfile.knobIsVolume]):
+  /// the knob changes talkgroups instead. Off by default, so the volume stays.
+  bool knobForGroups = false;
+
+  /// The key codes handed to the PoC plugin. A custom profile passes its own;
+  /// a radio the plugin knows ([PocProfile.builtIn]) passes none; any other
+  /// profile passes its codes, the knob only if it may change groups.
+  ({int ptt, String downAction, int knobNext, int knobPrev, int sos}) get pocKeys {
+    if (pocCustom) return (ptt: pocPttKeyCode, downAction: pocPttDownAction, knobNext: knobNextKey, knobPrev: knobPrevKey, sos: pocSosKeyCode);
+    final p = PocProfile.byId(pocProfile) ?? PocProfile.hyteraP60;
+    if (p.builtIn) return (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0);
+    final knob = !p.knobIsVolume || knobForGroups;
+    return (ptt: p.pttKey, downAction: p.pttDownAction, knobNext: knob ? p.knobNextKey : 0, knobPrev: knob ? p.knobPrevKey : 0, sos: p.sosKey);
+  }
   /// The radio's SOS key switches the emergency mode (held for [sosPressMs]).
   bool sosKeyEnabled = true;
   /// Android key code of the SOS key in a custom profile; 0 = none.
@@ -490,6 +504,7 @@ class Settings {
       ..pocPttWake = j['pocPttWake'] ?? false
       ..knobNextKey = j['knobNextKey'] ?? 0
       ..knobPrevKey = j['knobPrevKey'] ?? 0
+      ..knobForGroups = j['knobGroups'] ?? false
       ..sosKeyEnabled = j['sosKeyEnabled'] ?? true
       ..pocSosKeyCode = j['pocSosKeyCode'] ?? 0
       ..sosPriority = sosPriorities.contains(j['sosPriority']) ? j['sosPriority'] : 15
@@ -580,6 +595,7 @@ class Settings {
         'pocPttWake': pocPttWake,
         'knobNextKey': knobNextKey,
         'knobPrevKey': knobPrevKey,
+        'knobGroups': knobForGroups,
         'sosKeyEnabled': sosKeyEnabled,
         'pocSosKeyCode': pocSosKeyCode,
         'sosPriority': sosPriority,
@@ -595,7 +611,8 @@ class Settings {
 
 /// A PoC radio whose keys are known, for the hardware PTT settings.
 class PocProfile {
-  const PocProfile(this.id, this.name, {required this.pttKey, this.pttDownAction = '', required this.knobNextKey, required this.knobPrevKey, this.sosKey = 0});
+  const PocProfile(this.id, this.name,
+      {required this.pttKey, this.pttDownAction = '', required this.knobNextKey, required this.knobPrevKey, this.sosKey = 0, this.builtIn = false, this.knobIsVolume = false});
   final String id;
   final String name;
   /// Android key code of the PTT key.
@@ -607,10 +624,20 @@ class PocProfile {
   final int knobPrevKey;
   /// Android key code of the SOS (emergency) key; 0 = the radio has none.
   final int sosKey;
+  /// The plugin knows this radio's firmware keys by itself (key broadcasts),
+  /// so no codes are passed.
+  final bool builtIn;
+  /// The knob is the volume knob (Android volume keys): it changes groups
+  /// only when [Settings.knobForGroups] is on, else the volume stays on it.
+  final bool knobIsVolume;
 
   static const customId = 'custom';
-  static const hyteraP60 = PocProfile('hytera-p60', 'Hytera P60', pttKey: 142, knobNextKey: 292, knobPrevKey: 293, sosKey: 132);
-  static const all = [hyteraP60];
+  static const hyteraP60 = PocProfile('hytera-p60', 'Hytera P60', pttKey: 142, knobNextKey: 292, knobPrevKey: 293, sosKey: 132, builtIn: true);
+  /// Codes read out by DK7TD on his PDC680 (2026-12-09): the big PTT belongs to
+  /// the built-in DMR app, so the small key above it (300) is the PTT; SOS
+  /// 305; the knob sends the volume keys 24 (clockwise) and 25.
+  static const hyteraPdc680 = PocProfile('hytera-pdc680', 'Hytera PDC680', pttKey: 300, knobNextKey: 24, knobPrevKey: 25, sosKey: 305, knobIsVolume: true);
+  static const all = [hyteraP60, hyteraPdc680];
 
   static PocProfile? byId(String id) {
     for (final p in all) {

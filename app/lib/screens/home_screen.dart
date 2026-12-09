@@ -230,7 +230,9 @@ class _HomeScreenState extends State<HomeScreen> {
               badges: {if (unread > 0) 3: unread},
               items: [for (final (i, it) in items.indexed) (it.$1, filled[i], it.$2)],
             )
-          : NavigationBarTheme(
+          // The tab labels are sized to the width of a tab below, so the system
+          // font size must not enlarge them again (they wrapped on a PDC680).
+          : MediaQuery.withNoTextScaling(child: NavigationBarTheme(
               // Labels on one line: the font follows the width of a tab, so the
               // longer words of other languages fit on a small radio screen too.
               data: NavigationBarThemeData(
@@ -251,7 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     NavigationDestination(icon: Badge(isLabelVisible: i == 3 && unread > 0, label: Text('$unread'), child: Icon(it.$1)), label: tr(it.$2)),
                 ],
               ),
-            ),
+            )),
       ),
     );
   }

@@ -220,13 +220,20 @@ class _GroupMenu extends StatelessWidget {
                     Navigator.pop(context);
                     Navigator.push(context, CupertinoPageRoute(builder: (_) => ConversationScreen(peer: sel.gssi, title: sel.name, group: true)));
                   },
-                  child: Center(
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(CupertinoIcons.chat_bubble_2_fill, size: 18, color: scheme.primary),
-                      const SizedBox(width: 6),
-                      Tx('Message', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.primary)),
-                      if (m.unreadMessages(m.selectedGssi) > 0) Padding(padding: const EdgeInsets.only(left: 6), child: Badge(label: Text('${m.unreadMessages(m.selectedGssi)}'))),
-                    ]),
+                  // One line; shrinks instead of wrapping on a narrow screen.
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(CupertinoIcons.chat_bubble_2_fill, size: 18, color: scheme.primary),
+                          const SizedBox(width: 6),
+                          Tx('Message', maxLines: 1, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.primary)),
+                          if (m.unreadMessages(m.selectedGssi) > 0) Padding(padding: const EdgeInsets.only(left: 6), child: Badge(label: Text('${m.unreadMessages(m.selectedGssi)}'))),
+                        ]),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -238,7 +245,15 @@ class _GroupMenu extends StatelessWidget {
                     Navigator.pop(context);
                     onManageGroups!();
                   },
-                  child: Center(child: Tx('Edit groups', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.primary))),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Tx('Edit groups', maxLines: 1, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: scheme.primary)),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],

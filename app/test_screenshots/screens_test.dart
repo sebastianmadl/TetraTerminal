@@ -18,6 +18,7 @@ import 'package:tetra_terminal/screens/home_screen.dart';
 import 'package:tetra_terminal/screens/messages_screen.dart';
 import 'package:tetra_terminal/screens/settings_screen.dart';
 import 'package:tetra_terminal/ui/l10n.dart';
+import 'package:tetra_terminal/ui/screen_fit.dart';
 import 'package:tetra_terminal/src/rust/api.dart';
 import 'package:tetra_terminal/ui/theme.dart';
 
@@ -71,8 +72,10 @@ TerminalModel _model() {
   return m;
 }
 
-Future<void> _shot(WidgetTester t, String name, TerminalModel m, Widget home, {Brightness b = Brightness.light, TargetPlatform p = TargetPlatform.iOS, Future<void> Function(WidgetTester)? act, Size? size}) async {
+Future<void> _shot(WidgetTester t, String name, TerminalModel m, Widget home, {Brightness b = Brightness.light, TargetPlatform p = TargetPlatform.iOS, Future<void> Function(WidgetTester)? act, Size? size, double textScale = 1}) async {
   debugDefaultTargetPlatformOverride = p;
+  t.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
   t.view.physicalSize = (size ?? const Size(390, 844)) * 2;
   t.view.devicePixelRatio = 2;
   t.view.padding = size != null ? const FakeViewPadding(top: 24 * 2) : const FakeViewPadding(top: 47 * 2, bottom: 34 * 2);
@@ -86,6 +89,7 @@ Future<void> _shot(WidgetTester t, String name, TerminalModel m, Widget home, {B
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: b == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
+        builder: ScreenFit.builder,
         home: home,
       ),
     ),
@@ -208,6 +212,25 @@ void main() {
       ..showSosButton = false
       ..showSpeakerButton = false;
     await _shot(t, '30-radio-ptt-only', m, const HomeScreen());
+  });
+
+  // A Hytera PDC680 (DK7TD's photo 2026-12-09): narrow screen, large system font.
+  testWidgets('32 android radio on a narrow screen with a large font, group menu open', (t) async {
+    L.use('de');
+    addTearDown(() => L.use('en'));
+    final m = _model();
+    m.settings.pocPttEnabled = true;
+    await _shot(t, '32-android-narrow-large-font', m, const HomeScreen(), p: TargetPlatform.android, size: const Size(320, 560), textScale: 1.3, act: (t) async {
+      await t.tap(find.textContaining('Scan ·'));
+    });
+  });
+
+  testWidgets('33 android radio on a narrow screen with a large font', (t) async {
+    L.use('de');
+    addTearDown(() => L.use('en'));
+    final m = _model();
+    m.settings.pocPttEnabled = true;
+    await _shot(t, '33-android-narrow-large-font-radio', m, const HomeScreen(), p: TargetPlatform.android, size: const Size(320, 560), textScale: 1.3);
   });
 
   testWidgets('28 android radio on a small PoC screen, on-screen PTT', (t) async {

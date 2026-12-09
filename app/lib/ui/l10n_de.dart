@@ -830,6 +830,8 @@ const german = <String, String>{
   'Hytera radios: green flash online, steady green on receive, red on transmit, red blinking while connecting, orange for an incoming call or a refused PTT':
       'Hytera-Geräte: grüner Blitzer online, grün bei Empfang, rot beim Senden, rot blinkend beim Verbinden, orange bei ankommendem Ruf oder abgelehnter PTT',
   'Idle flash': 'Ruhe-Blitzer alle',
+  'Knob changes talkgroups': 'Drehknopf wechselt die Gruppe',
+  'The knob then no longer sets the volume': 'Die Lautstärke lässt sich dann nicht mehr am Knopf einstellen',
   'Tones over the media channel': 'Töne über den Medienkanal',
   'Message, status and ring tones sound like the radio audio: at media volume and also in silent mode':
       'Nachrichten-, Status- und Klingelton klingen wie der Funk: in Medienlautstärke und auch bei Lautlos',

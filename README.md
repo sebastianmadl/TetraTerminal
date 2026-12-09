@@ -25,6 +25,15 @@
 
 ## What's new
 
+### 1.9.8 (2026-12-09)
+
+- Small screens (PoC radios such as the Hytera PDC680): the tab bar and
+  the group menu stay on one line, and a large system font is limited on
+  narrow screens so nothing spills over.
+- New device profile Hytera PDC680 (PTT on the small key above the big
+  one, SOS key, knob for groups or volume). Thanks to DK7TD for reading
+  out the keys.
+
 ### 1.9.7 (2026-12-09)
 
 - PoC LED idle flash like a Motorola MTP6650 (50 ms every 2 s),
@@ -41,16 +50,6 @@
 - PoC radios: the green idle flash of the status LED now comes every 2 s
   like on a TETRA hand-held, and the interval can be typed freely from
   0.2 to 30 seconds, also with decimals (1.5).
-
-### 1.9.5 (2026-12-08)
-
-- PoC radios (Hytera P60): the status LED shows the state of the radio
-  with the blink codes of a TETRA hand-held. Short green flash every 10 s:
-  online. Steady green: a call is heard. Red: transmitting. Red blinking:
-  connecting. Steady red: no connection. Orange blinking: an incoming
-  private call. Orange: PTT refused, a new status from the dispatcher, the
-  app starting. On by default; switch and flash interval (3, 5, 10 s)
-  under Settings > Keys and accessories.
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 

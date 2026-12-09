@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'ui/screen_fit.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
@@ -80,6 +81,7 @@ class TetraApp extends StatelessWidget {
         'dark' => ThemeMode.dark,
         _ => ThemeMode.system,
       },
+      builder: ScreenFit.builder,
       home: const HomeScreen(),
     );
   }

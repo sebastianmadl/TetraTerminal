@@ -735,16 +735,15 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       await PocPtt.stop();
       return;
     }
-    // A known radio needs no key codes: the plugin recognises its firmware's
-    // key broadcasts by itself. Only a custom profile passes its own.
-    final custom = settings.pocCustom;
+    // A radio the plugin knows (P60) needs no key codes; see Settings.pocKeys.
+    final keys = settings.pocKeys;
     await PocPtt.configure(
-      keyCode: custom ? settings.pocPttKeyCode : 0,
-      downAction: custom ? settings.pocPttDownAction : '',
+      keyCode: keys.ptt,
+      downAction: keys.downAction,
       wake: settings.pocPttWake,
-      knobNextKey: custom ? settings.knobNextKey : 0,
-      knobPrevKey: custom ? settings.knobPrevKey : 0,
-      sosKey: custom ? settings.pocSosKeyCode : 0,
+      knobNextKey: keys.knobNext,
+      knobPrevKey: keys.knobPrev,
+      sosKey: keys.sos,
       sosEnabled: settings.sosKeyEnabled,
     );
   }

@@ -722,6 +722,13 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                     if (id != null && mounted) set(() => s.setPocProfile(id));
                   },
                 ),
+                if (PocProfile.byId(s.pocProfile)?.knobIsVolume ?? false)
+                  SwitchRow(
+                    title: 'Knob changes talkgroups',
+                    subtitle: 'The knob then no longer sets the volume',
+                    value: s.knobForGroups,
+                    onChanged: (v) => set(() => s.knobForGroups = v),
+                  ),
                 SwitchRow(
                   title: 'Status LED',
                   subtitle: 'Hytera radios: green flash online, steady green on receive, red on transmit, red blinking while connecting, orange for an incoming call or a refused PTT',

@@ -9,6 +9,29 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.8 (2026-12-09)
+
+- PoC radios: new device profile "Hytera PDC680" (Settings > Keys and
+  accessories > Device). Thanks to DK7TD for reading out the key codes
+  on his radio. The
+  big PTT key belongs to the radio's built-in DMR app, so the small key
+  above it (code 300) is the PTT; SOS key 305. The knob sends the volume
+  keys (24 clockwise = next group, 25 = previous); it keeps setting the
+  volume unless "Knob changes talkgroups" is switched on. Profiles other
+  than the P60 now pass their key codes to the plugin
+  (`Settings.pocKeys`). *(not yet verified on a device; the status LED
+  does not work on the PDC680 so far)*
+
+- Small screens: on a Hytera PDC680 with a large system font the tab
+  labels wrapped ("Nachrichte/n"), pushed their icons up, and "Gruppen
+  bearbeiten" in the group menu broke over two lines and was cut off.
+  Now the font scale is limited to 1.1 on screens narrower than 360
+  logical pixels (`ScreenFit`, applied to every route, dialogs and sheets
+  included); the tab labels ignore the system font size because they are
+  already sized to the width of a tab; the two buttons at the foot of the
+  group menu shrink to fit one line. Phones keep the full system font
+  size. *(not yet verified on a device)*
+
 ## 1.9.7 (2026-12-09)
 
 - PoC radios, status LED: the idle flash now copies a Motorola MTP6650,
