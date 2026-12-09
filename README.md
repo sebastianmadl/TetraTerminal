@@ -25,10 +25,18 @@
 
 ## What's new
 
+### 1.9.11 (2026-12-09)
+
+- Hytera PDC680: the knob switch beeps are longer and further apart, so
+  two beeps (talkgroup) are easy to tell from one (volume).
+- Hytera PDC680: LED colours confirmed (1 red, 2 green, 3 orange).
+- Hytera PDC680: second attempt at the microphone (the radio's call app
+  is told about each transmission).
+
 ### 1.9.10 (2026-12-09)
 
-- Hytera PDC680: the big PTT key works (radio set to "Third party
-  first"), and the microphone records.
+- Hytera PDC680: PoC audio mode for the microphone; the big PTT key
+  through the radio's call app does not work yet.
 - Names from real radios with umlauts show correctly (no more "H^ls").
 - Hytera PDC680: the knob switch beeps (1x volume, 2x talkgroup) instead
   of speaking.
@@ -40,35 +48,6 @@
 - Hytera PDC680: with the knob on talkgroups, the key below the PTT
   switches the knob to volume and back, with a spoken "Volume" /
   "Talkgroup".
-
-### 1.9.8 (2026-12-09)
-
-- Small screens (PoC radios such as the Hytera PDC680): the tab bar and
-  the group menu stay on one line, and a large system font is limited on
-  narrow screens so nothing spills over.
-- New device profile Hytera PDC680 (PTT on the small key above the big
-  one, SOS key, knob for groups or volume). Thanks to DK7TD for reading
-  out the keys.
-
-All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
-
-TETRA Terminal runs on iPhones, Android phones and Android PoC radios such as
-the Hytera P60. It connects to a
-[brew-server](https://github.com/ysamouhos/brew-server) and logs in as a
-Terminal, the same way a radio behind a base station does. Everything
-protocol, call and codec related lives in a shared Rust core, so both
-platforms behave the same.
-
-> **The app is meant for private Brew servers. Do not connect it to the
-> TetraPack core directly.** The app speaks the same Brew protocol, but the
-> operators of the TetraPack network do not want app logins there, and an
-> account that transmits from the app may be blocked. Use a brew-server whose
-> operator allows the app.
-
-The original app was written by [ysamouhos](https://github.com/ysamouhos)
-(up to 1.3.0). From 1.4.0 on it was rebuilt and extended in this fork by
-[sebastianmadl](https://github.com/sebastianmadl) (OE4SXM). What changed in
-each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What it does
 

@@ -250,7 +250,12 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     private val beepHandler = Handler(Looper.getMainLooper())
     private var beepTone: ToneGenerator? = null
 
-    /** [count] short beeps, 250 ms apart, on the media stream. A new call cuts the last one off. */
+    /**
+     * [count] beeps on the media stream, [BEEP_MS] long, one every
+     * [BEEP_PERIOD_MS]. A steady DTMF tone, because TONE_PROP_BEEP only
+     * sounds for about 35 ms whatever the duration, which made the second of
+     * two beeps hard to tell (DK7TD). A new call cuts the last one off.
+     */
     private fun beep(count: Int) {
         beepHandler.removeCallbacksAndMessages(null)
         beepTone?.let { runCatching { it.release() } }
@@ -262,11 +267,11 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         }
         beepTone = tone
         val n = count.coerceIn(1, 5)
-        for (i in 0 until n) beepHandler.postDelayed({ runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120) } }, i * 250L)
+        for (i in 0 until n) beepHandler.postDelayed({ runCatching { tone.startTone(ToneGenerator.TONE_DTMF_D, BEEP_MS) } }, i * BEEP_PERIOD_MS)
         beepHandler.postDelayed({
             runCatching { tone.release() }
             if (beepTone === tone) beepTone = null
-        }, n * 250L + 200)
+        }, n * BEEP_PERIOD_MS + 200)
     }
 
     // ── Status LED (Hytera PoC radios) ───────────────────────────────────────
@@ -448,6 +453,8 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
      * where nothing is set.
      */
     private fun setPocAudio(state: String): Boolean {
+        // PDC680: the call app must know the PoC call, or the audio path stays with the DMR side.
+        hytera?.setInCall(state == "half" || state == "duplex")
         if (!forcePocAudio && !hasPocStatus(Build.MODEL)) return false
         val want = when (state) { "half" -> "halfduplex"; "duplex" -> "duplex"; else -> "off" }
         if (want == pocAudio) return true
@@ -571,10 +578,9 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
 
         /**
          * The DSP command for an LED state on a Hytera DMR radio: colour,
-         * on ms, off ms, number of cycles; null = off. Colours 1 and 2 are
-         * the ones the radio's own apps use (read as red and green), 3 for
-         * orange is a guess; all unverified until the LED test page shows
-         * them. Steady = one long cycle; blinking = enough cycles to last
+         * on ms, off ms, number of cycles; null = off. Colour values seen on
+         * DK7TD's PDC680 with the LED test page: 1 red, 2 green, 3 orange,
+         * 4 to 7 dark. Steady = one long cycle; blinking = enough cycles to last
          * past the next refresh, so the DSP keeps the rhythm with the screen
          * locked.
          */
@@ -584,6 +590,9 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             val cycles = ((DREAM_LED_COVER_MS + on + off - 1) / (on + off)).coerceIn(1, 250)
             return intArrayOf(color, on, off, cycles)
         }
+
+        private const val BEEP_MS = 150
+        private const val BEEP_PERIOD_MS = 400L
 
         private const val NOTIFICATION_DESCRIPTOR = "android.app.INotificationManager"
         // INotificationManager on the PDC680 (framework.jar Stub.Proxy).

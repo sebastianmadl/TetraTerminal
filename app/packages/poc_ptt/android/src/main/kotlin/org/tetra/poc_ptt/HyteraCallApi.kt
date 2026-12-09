@@ -131,7 +131,9 @@ class HyteraCallApi(private val context: Context) {
         val t = thread
         val poc = pocApi
         val call = callApi
+        val wasInCall = inCall
         w?.post {
+            if (call != null && wasInCall) runCatching { transact(call, CALL_API, A_SET_VOIP_STATE) { it.writeInt(0); it.writeInt(0) } }
             if (call != null) runCatching { transact(call, CALL_API, A_SET_REGISTER_STATUS) { it.writeInt(0) } }
             if (poc != null) runCatching { transact(poc, POC_API, P_REMOVE_LISTENER) { it.writeStrongBinder(listener) } }
             t?.quitSafely()
@@ -141,9 +143,27 @@ class HyteraCallApi(private val context: Context) {
         pocApi = null
         callApi = null
         registered = false
+        inCall = false
         thread = null
         worker = null
         status = "off"
+    }
+
+    private var inCall = false
+
+    /**
+     * Tells the call app that this app's PoC call runs or ended
+     * (IDrmCallSrvApi.setVoipState(inCall, highPriority)). The call app then
+     * reports a wideband call to the radio part (sendWBCallStatus) and sets
+     * sys.drm.prop.current.call.type to "poc", which the PDC680's audio
+     * service reads when it picks the audio path; without it the
+     * microphone may stay with the DMR side (DK7TD: no audio out). Unverified.
+     */
+    fun setInCall(on: Boolean) {
+        if (on == inCall) return
+        inCall = on
+        val call = callApi ?: return
+        worker?.post { runCatching { transact(call, CALL_API, A_SET_VOIP_STATE) { it.writeInt(if (on) 1 else 0); it.writeInt(0) } } }
     }
 
     /** Runs on the worker thread: fetches both APIs and registers this app. */
@@ -250,7 +270,8 @@ class HyteraCallApi(private val context: Context) {
         // IPocCallSrvApiEx
         const val P_ADD_DREAM_LISTENER = 4
         const val P_REMOVE_LISTENER = 5
-        // IDrmCallSrvApi: setRegisterStatus(registered)
+        // IDrmCallSrvApi: setVoipState(inCall, highPriority), setRegisterStatus(registered)
+        const val A_SET_VOIP_STATE = 44
         const val A_SET_REGISTER_STATUS = 49
         // IPocCallSrvListener
         const val L_ON_PTT = 4

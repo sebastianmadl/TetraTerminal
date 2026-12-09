@@ -9,6 +9,25 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.11 (2026-12-09)
+
+- Knob switch beeps (PDC680): the second of two beeps was hard to make
+  out (DK7TD). `TONE_PROP_BEEP` only sounds for about 35 ms whatever
+  duration is asked for; the beeps are now a steady tone of 150 ms, one
+  every 400 ms. *(not yet verified on a device)*
+- Hytera PDC680 status LED: DK7TD read the colour values off the LED
+  test page: 1 red, 2 green, 3 orange, 4 to 7 dark. That matches what
+  the app uses for transmit, receive and notices.
+- Hytera PDC680 microphone: still silent with 1.9.10 (DK7TD). The
+  radio's audio service picks the audio path from
+  `sys.drm.prop.current.call.type`, which the call app sets to "poc"
+  only while it knows a PoC call runs. The app now reports its
+  transmissions to the call app (`setVoipState`) while the microphone is
+  open. *(not yet verified on a device)*
+- Hytera PDC680 big PTT: still not reaching the app with 1.9.10 and the
+  radio set to "Third party first" (DK7TD). Being looked into with the
+  call app's log.
+
 ## 1.9.10 (2026-12-09)
 
 - Hytera PDC680: the big PTT key now works. It belongs to the radio's
