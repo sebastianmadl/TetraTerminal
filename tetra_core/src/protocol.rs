@@ -227,7 +227,9 @@ fn ascii_field(d: &[u8]) -> String {
 
 /// Decode an SS-TPI mnemonic (EN 300 392-9 table 17): scheme, length in
 /// bits, characters. Brew convention (as the server does): scheme 0 = 8-bit,
-/// scheme 1 = 7-bit packed (LSB first).
+/// scheme 1 = 7-bit packed (LSB first). The 7-bit characters are the GSM
+/// default alphabet (see [crate::sds::gsm7_to_string]), not ASCII: a real
+/// radio's "Ü" (0x5E) showed as "^" before (DO9BB via an eBTS, 2026-12-09).
 ///
 /// Some sources (seen from a FlowStation DMO bridge, 2026-11-25) send plain
 /// 8-bit text with scheme 1, which is the ISO 8859-1 code in the ETSI text
@@ -244,7 +246,7 @@ pub fn decode_mnemonic(field: &[u8]) -> Option<String> {
     let printable = |s: &str| s.trim_end_matches(['\0', ' ']).chars().all(|c| !c.is_control());
     let s: String = match field[0] & 0x7f {
         0x01 => {
-            let mut out = String::new();
+            let mut septets = Vec::new();
             for i in 0..len_bits / 7 {
                 let bit = i * 7;
                 let (b, off) = (bit / 8, bit % 8);
@@ -255,9 +257,11 @@ pub fn decode_mnemonic(field: &[u8]) -> Option<String> {
                 if off > 1 && b + 1 < text.len() {
                     v |= (text[b + 1] as u16) << (8 - off);
                 }
-                out.push(((v & 0x7f) as u8) as char);
+                septets.push((v & 0x7f) as u8);
             }
-            if !printable(&out) && len_bits % 8 == 0 && printable(&eight_bit()) { eight_bit() } else { out }
+            // Printable judged on the raw codes, as before the alphabet mapping.
+            let raw: String = septets.iter().map(|&b| b as char).collect();
+            if !printable(&raw) && len_bits % 8 == 0 && printable(&eight_bit()) { eight_bit() } else { crate::sds::gsm7_to_string(&septets) }
         }
         _ => eight_bit(),
     };
@@ -607,6 +611,19 @@ mod tests {
         let mut f = vec![0x01, 48];
         f.extend_from_slice(b"OE1GKS");
         assert_eq!(decode_mnemonic(&f).as_deref(), Some("OE1GKS"));
+    }
+
+    #[test]
+    fn seven_bit_mnemonic_uses_the_gsm_alphabet() {
+        // Septets H, Ü (0x5E), l, s packed LSB first: was shown as "H^ls".
+        let septets = [0x48u8, 0x5e, 0x6c, 0x73];
+        let mut bits = 0u64;
+        for (i, s) in septets.iter().enumerate() {
+            bits |= (*s as u64) << (i * 7);
+        }
+        let mut f = vec![0x01, 28];
+        f.extend_from_slice(&bits.to_le_bytes()[..4]);
+        assert_eq!(decode_mnemonic(&f).as_deref(), Some("HÜls"));
     }
 
     #[test]

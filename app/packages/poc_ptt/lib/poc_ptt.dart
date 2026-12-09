@@ -8,7 +8,7 @@ sealed class PocPttEvent {}
 class PocPttPress extends PocPttEvent {
   PocPttPress(this.pressed, this.source);
   final bool pressed;
-  /// key | broadcast | stop
+  /// key | broadcast | hytera | stop
   final String source;
 }
 
@@ -84,7 +84,10 @@ class PocPtt {
   /// [sosKey]: key code of the SOS key, reported as [PocPttSos]; 0 = the
   /// firmware's own SOS key on radios that have one. [sosEnabled] false = no SOS key.
   /// [knobToggleKey]: key that switches the knob to volume and back (0 = none),
-  /// reported as [PocPttKnobMode].
+  /// reported as [PocPttKnobMode]. [hyteraCallApi]: register with the call
+  /// app of Hytera "dream" radios (PDC680), which then hands over its big PTT
+  /// key (reported as [PocPttPress] with source 'hytera'). [pocAudio]: set the
+  /// Hytera "poc_status" audio mode for the microphone on any model.
   static Future<void> configure({
     int keyCode = 0,
     String downAction = '',
@@ -94,6 +97,8 @@ class PocPtt {
     int sosKey = 0,
     bool sosEnabled = true,
     int knobToggleKey = 0,
+    bool hyteraCallApi = false,
+    bool pocAudio = false,
   }) async {
     if (!supported) return;
     await _m.invokeMethod('configure', {
@@ -106,6 +111,8 @@ class PocPtt {
       'sosKey': sosKey,
       'sosEnabled': sosEnabled,
       'knobToggleKey': knobToggleKey,
+      'hyteraCallApi': hyteraCallApi,
+      'pocAudio': pocAudio,
     });
   }
 
@@ -162,6 +169,17 @@ class PocPtt {
     }
   }
 
+  /// LED test page: the LED of a Hytera DMR radio (PDC680) steady in one of
+  /// the colour values its DSP knows, 0 = off. False on other devices.
+  static Future<bool> ledColor(int color) async {
+    if (!supported) return false;
+    try {
+      return await _m.invokeMethod<bool>('ledColor', {'color': color}) ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Status LED of the radio: 'tx' (red), 'rx' (green), 'notice' (orange) or
   /// 'off'. With [onMs] and [offMs] above 0 it blinks in that rhythm, also
   /// while the screen is off. Returns false where the device has no LED this
@@ -202,13 +220,27 @@ class PocPtt {
     }
   }
 
-  /// Speaks [text] with the device's text-to-speech engine, in the device language.
-  static Future<void> speak(String text) async {
+  /// Speaks [text] with the device's text-to-speech engine: in [language]
+  /// ('de', 'en') when given, else in the device language. Where the engine
+  /// has no voice for [language], [fallback] is spoken in English instead.
+  static Future<void> speak(String text, {String? language, String? fallback}) async {
     if (!supported) return;
     try {
-      await _m.invokeMethod('speak', {'text': text});
+      await _m.invokeMethod('speak', {'text': text, 'language': language, 'fallback': fallback});
     } on PlatformException {
       // No speech engine on this device.
+    }
+  }
+
+  /// [count] short beeps (on the media stream), e.g. to confirm a key.
+  static Future<void> beep(int count) async {
+    if (!supported) return;
+    try {
+      await _m.invokeMethod('beep', {'count': count});
+    } on PlatformException {
+      // No tone generator.
+    } on MissingPluginException {
+      // Older native side.
     }
   }
 

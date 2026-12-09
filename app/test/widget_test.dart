@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tetra_terminal/model/contacts.dart';
 import 'package:tetra_terminal/model/settings.dart';
+import 'package:tetra_terminal/ui/l10n.dart';
 import 'package:tetra_terminal/model/terminal_model.dart';
 import 'package:tetra_terminal/src/rust/api.dart';
 
@@ -433,7 +434,13 @@ void main() {
       ..talkgroups = [Talkgroup(1, 'One'), Talkgroup(2, 'Two'), Talkgroup(3, '')]
       ..selectedGssi = 1;
     final said = <String>[];
-    final m = TerminalModel(s)..speak = (t) async => said.add(t);
+    final langs = <String?>{};
+    final m = TerminalModel(s)
+      ..speakIn = (t, {language, fallback}) async {
+        said.add(t);
+        langs.add(language);
+        expect(fallback, t, reason: 'a name stays a name in the fallback voice');
+      };
     await m.stepTalkgroup(1);
     expect((m.selectedGssi, m.toast), (2, null), reason: 'the status card shows the group, no pop-up');
     await m.stepTalkgroup(1);
@@ -443,6 +450,7 @@ void main() {
     await m.stepTalkgroup(-1);
     expect(m.selectedGssi, 3, reason: 'wraps to the last');
     expect(said, ['Two', '3', 'One', '3'], reason: 'each step is announced');
+    expect(langs, {L.current}, reason: 'in the app language, not whatever the device voice speaks');
     s.announceGroup = false;
     await m.stepTalkgroup(1);
     expect(said.length, 4, reason: 'announcement switched off');
@@ -454,7 +462,7 @@ void main() {
     final s = Settings()
       ..talkgroups = [Talkgroup(1, 'One'), Talkgroup(2, 'Two'), Talkgroup(3, 'Three')]
       ..selectedGssi = 1;
-    final m = TerminalModel(s)..speak = (_) async {};
+    final m = TerminalModel(s)..speakIn = (_, {language, fallback}) async {};
     await m.moveTalkgroup(2, 0);
     expect(s.talkgroups.map((t) => t.gssi), [3, 1, 2]);
     expect(m.selectedGssi, 1, reason: 'the selection stays');

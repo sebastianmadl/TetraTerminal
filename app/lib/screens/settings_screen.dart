@@ -709,7 +709,11 @@ class _HardwareSettingsState extends State<HardwareSettings> {
               if (s.pocPttEnabled) ...[
                 Tile(
                   title: 'Device',
-                  subtitle: s.pocCustom ? 'Set the keys below' : 'PTT key, knob and LED are set',
+                  subtitle: s.pocCustom
+                      ? 'Set the keys below'
+                      : (PocProfile.byId(s.pocProfile)?.callApi ?? false)
+                          ? 'Big PTT: in the Radio app set Settings > Basic settings > Priority to "Third party first"'
+                          : 'PTT key, knob and LED are set',
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(tr(PocProfile.nameOf(s.pocProfile)), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     Icon(Icons.arrow_drop_down, color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -725,9 +729,16 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                 if (PocProfile.byId(s.pocProfile)?.knobIsVolume ?? false)
                   SwitchRow(
                     title: 'Knob changes talkgroups',
-                    subtitle: 'The key below the PTT switches the knob to volume and back',
+                    subtitle: 'The key below the PTT switches the knob to volume and back. Take the camera off that key in the radio\'s system settings, or it opens anyway',
                     value: s.knobForGroups,
                     onChanged: (v) => set(() => s.knobForGroups = v),
+                  ),
+                if ((PocProfile.byId(s.pocProfile)?.knobIsVolume ?? false) && s.knobForGroups)
+                  SwitchRow(
+                    title: 'Beep instead of speech',
+                    subtitle: 'When the knob switches: 1 beep = volume, 2 beeps = talkgroup',
+                    value: s.knobModeBeeps,
+                    onChanged: (v) => set(() => s.knobModeBeeps = v),
                   ),
                 SwitchRow(
                   title: 'Status LED',
@@ -1055,6 +1066,10 @@ const ledPatterns = <int, String>{
   24: 'POC_UN_REG', 25: 'CAN_ACCESS_BWC', 26: 'UNAUTHORIZED_ACCESS_BWC', 27: 'TIERED_ALARMS',
 };
 
+/// Colour values offered for the DSP LED of Hytera DMR radios. The radio's
+/// own apps use 1 and 2; what the others show is for the test to find out.
+const dmrLedColors = 7;
+
 /// Switches the firmware's LED patterns one by one, so the user can see on the
 /// radio which ones blink by themselves (also with the screen locked).
 class LedTestPage extends StatefulWidget {
@@ -1067,6 +1082,8 @@ class _LedTestPageState extends State<LedTestPage> {
   late final TerminalModel _m = context.read<TerminalModel>();
   int? _on;
   bool _failed = false;
+  int? _color;
+  bool _colorFailed = false;
 
   @override
   void initState() {
@@ -1078,6 +1095,7 @@ class _LedTestPageState extends State<LedTestPage> {
   void dispose() {
     final id = _on;
     if (id != null) PocPtt.ledRaw(id, false);
+    if (_color != null) PocPtt.ledColor(0);
     _m.setLedTesting(false);
     super.dispose();
   }
@@ -1093,11 +1111,37 @@ class _LedTestPageState extends State<LedTestPage> {
     });
   }
 
+  Future<void> _pickColor(int color) async {
+    final off = _color == color;
+    final ok = await PocPtt.ledColor(off ? 0 : color);
+    if (!mounted) return;
+    setState(() {
+      _color = off ? null : color;
+      _colorFailed = !ok;
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(tr('LED test'))),
         body: ListView(children: [
           Section(
+            header: tr('DMR radios (PDC680)'),
+            footer: _colorFailed
+                ? tr('This device has no DMR status LED for the app.')
+                : tr('Tap a colour value to light the LED, tap it again to switch it off. Note which colour each value shows.'),
+            children: [
+              for (var c = 1; c <= dmrLedColors; c++)
+                Tile(
+                  key: ValueKey('led-color-$c'),
+                  title: '${tr('Colour')} $c',
+                  trailing: _color == c ? const Icon(CupertinoIcons.lightbulb_fill) : null,
+                  onTap: () => _pickColor(c),
+                ),
+            ],
+          ),
+          Section(
+            header: tr('PoC radios (P60)'),
             footer: _failed
                 ? tr('This device does not let the app set that pattern.')
                 : tr('Tap a pattern to switch it on, tap it again to switch it off. Then lock the screen: a pattern that keeps blinking evenly is made by the radio itself. Leaving the page gives the LED back to the app.'),

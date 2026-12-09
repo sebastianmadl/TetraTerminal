@@ -106,6 +106,53 @@ fn greek_char(b: u8) -> char {
     }
 }
 
+/// The 7-bit alphabet of the text coding scheme 0 (29.5.4.3) is the GSM
+/// default alphabet (3GPP TS 23.038 clause 6.2.1). Indexed by septet.
+const GSM7: [char; 128] = [
+    '@', '£', '$', '¥', 'è', 'é', 'ù', 'ì', 'ò', 'Ç', '\n', 'Ø', 'ø', '\r', 'Å', 'å', //
+    'Δ', '_', 'Φ', 'Γ', 'Λ', 'Ω', 'Π', 'Ψ', 'Σ', 'Θ', 'Ξ', '\u{1b}', 'Æ', 'æ', 'ß', 'É', //
+    ' ', '!', '"', '#', '¤', '%', '&', '\'', '(', ')', '*', '+', ',', '-', '.', '/', //
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ';', '<', '=', '>', '?', //
+    '¡', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', //
+    'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'Ä', 'Ö', 'Ñ', 'Ü', '§', //
+    '¿', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', //
+    'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 'ä', 'ö', 'ñ', 'ü', 'à', //
+];
+
+/// GSM default alphabet septets to text, with the escape (0x1B) extension
+/// table of TS 23.038 clause 6.2.1.1; an unknown escape shows the base
+/// character (as the clause allows). Trailing 0 septets are padding (a real
+/// trailing '@' is lost with them).
+pub fn gsm7_to_string(septets: &[u8]) -> String {
+    let end = septets.iter().rposition(|&s| s != 0).map_or(0, |i| i + 1);
+    let mut out = String::new();
+    let mut i = 0;
+    while i < end {
+        let s = septets[i] & 0x7f;
+        i += 1;
+        if s == 0x1b && i < end {
+            let e = septets[i] & 0x7f;
+            i += 1;
+            out.push(match e {
+                0x0a => '\u{0c}',
+                0x14 => '^',
+                0x28 => '{',
+                0x29 => '}',
+                0x2f => '\\',
+                0x3c => '[',
+                0x3d => '~',
+                0x3e => ']',
+                0x40 => '|',
+                0x65 => '€',
+                _ => GSM7[e as usize],
+            });
+        } else {
+            out.push(GSM7[s as usize]);
+        }
+    }
+    out
+}
+
 /// Picks the most compact scheme that can carry `text`: Latin-1, then
 /// ISO 8859-7 (Greek), then UCS-2.
 pub fn encode_text(text: &str) -> (u8, Vec<u8>) {
@@ -123,7 +170,8 @@ pub fn decode_text(scheme: u8, data: &[u8]) -> String {
         coding::SEVEN_BIT => {
             // 7-bit packed, MSB-first septets (29.5.4.3).
             let mut r = BitReader { d: data, pos: 0 };
-            std::iter::from_fn(|| r.take(7)).map(|v| v as u8 as char).collect()
+            let septets: Vec<u8> = std::iter::from_fn(|| r.take(7)).map(|v| v as u8).collect();
+            gsm7_to_string(&septets)
         }
         coding::LATIN_GREEK => data.iter().map(|&b| greek_char(b)).collect(),
         coding::UCS2 => {
@@ -331,6 +379,23 @@ pub fn parse_incoming(data: &[u8]) -> Option<IncomingSds> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gsm_alphabet_and_escapes() {
+        assert_eq!(gsm7_to_string(&[0x48, 0x5e, 0x6c, 0x73]), "HÜls");
+        assert_eq!(gsm7_to_string(&[0x7b, 0x7c, 0x7e, 0x1e, 0x00, 0x1b, 0x65, 0x1b, 0x14, 0x00, 0x00]), "äöüß@€^");
+        assert_eq!(gsm7_to_string(&[0x1b, 0x41]), "A", "unknown escape shows the base character");
+    }
+
+    #[test]
+    fn seven_bit_sds_text_uses_the_gsm_alphabet() {
+        // "Grüße" as MSB-first septets: G r ü(0x7E) ß(0x1E) e.
+        let mut w = BitWriter::default();
+        for s in [0x47u64, 0x72, 0x7e, 0x1e, 0x65] {
+            w.put(s, 7);
+        }
+        assert_eq!(decode_text(coding::SEVEN_BIT, &w.buf), "Grüße");
+    }
+
     use super::*;
 
     #[test]

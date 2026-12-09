@@ -822,6 +822,12 @@ const german = <String, String>{
   'LED test': 'LED-Test',
   'The radio\'s own LED patterns, to see which blink by themselves': 'Die eigenen LED-Muster des Funkgeräts, um zu sehen, welche von selbst blinken',
   'This device does not let the app set that pattern.': 'Dieses Gerät lässt die App dieses Muster nicht setzen.',
+  'DMR radios (PDC680)': 'DMR-Funkgeräte (PDC680)',
+  'PoC radios (P60)': 'PoC-Funkgeräte (P60)',
+  'This device has no DMR status LED for the app.': 'Dieses Gerät hat keine DMR-Status-LED für die App.',
+  'Tap a colour value to light the LED, tap it again to switch it off. Note which colour each value shows.':
+      'Tippe auf einen Farbwert, um die LED einzuschalten, nochmal tippen schaltet sie aus. Schreib dir auf, welche Farbe jeder Wert zeigt.',
+  'Colour': 'Farbe',
   'Tap a pattern to switch it on, tap it again to switch it off. Then lock the screen: a pattern that keeps blinking evenly is made by the radio itself. Leaving the page gives the LED back to the app.':
       'Tipp ein Muster an, um es einzuschalten, nochmal, um es auszuschalten. Dann den Bildschirm sperren: ein Muster, das gleichmäßig weiterblinkt, macht das Funkgerät selbst. Beim Verlassen der Seite bekommt die App die LED zurück.',
   'Since the last connect': 'Seit dem letzten Verbinden',
@@ -831,8 +837,13 @@ const german = <String, String>{
       'Hytera-Geräte: grüner Blitzer online, grün bei Empfang, rot beim Senden, rot blinkend beim Verbinden, orange bei ankommendem Ruf oder abgelehnter PTT',
   'Idle flash': 'Ruhe-Blitzer alle',
   'Knob changes talkgroups': 'Drehknopf wechselt die Gruppe',
-  'The key below the PTT switches the knob to volume and back': 'Die Taste unter der PTT schaltet den Knopf auf Lautstärke und zurück',
+  'Big PTT: in the Radio app set Settings > Basic settings > Priority to "Third party first"':
+      'Große PTT: in der App „Funkgerät“ unter Einstellungen > Basic settings > Priorität „Drittanbieter zuerst“ wählen',
+  'The key below the PTT switches the knob to volume and back. Take the camera off that key in the radio\'s system settings, or it opens anyway':
+      'Die Taste unter der PTT schaltet den Knopf auf Lautstärke und zurück. Die Kamera in den Systemeinstellungen von der Taste nehmen, sonst geht sie trotzdem auf',
   'Talkgroup': 'Gruppe',
+  'Beep instead of speech': 'Piepsen statt Ansage',
+  'When the knob switches: 1 beep = volume, 2 beeps = talkgroup': 'Beim Umschalten des Knopfs: 1x Piepsen = Lautstärke, 2x = Gruppe',
   'Tones over the media channel': 'Töne über den Medienkanal',
   'Message, status and ring tones sound like the radio audio: at media volume and also in silent mode':
       'Nachrichten-, Status- und Klingelton klingen wie der Funk: in Medienlautstärke und auch bei Lautlos',

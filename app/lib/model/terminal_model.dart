@@ -721,10 +721,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         case PocPttKnob(:final step):
           stepTalkgroup(step);
         case PocPttKnobMode(:final volume):
-          knobVolume = volume;
-          unawaited(HapticFeedback.selectionClick());
-          unawaited(speak(tr(volume ? 'Volume' : 'Talkgroup')));
-          notifyListeners();
+          onKnobMode(volume);
         case PocPttSos(:final pressed):
           if (pressed) {
             // Show the app, so the bar that runs while the key is held is seen.
@@ -751,6 +748,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       sosKey: keys.sos,
       knobToggleKey: keys.knobToggle,
       sosEnabled: settings.sosKeyEnabled,
+      hyteraCallApi: keys.callApi,
+      pocAudio: keys.pocAudio,
     );
   }
 
@@ -769,13 +768,35 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     final i = tgs.indexWhere((t) => t.gssi == settings.selectedGssi);
     final next = tgs[((i < 0 ? 0 : i + step) % tgs.length + tgs.length) % tgs.length];
     // A bare number is read digit by digit, as on the air.
-    if (settings.announceGroup) unawaited(speak(next.name.isEmpty ? '${next.gssi}'.split('').join(' ') : next.name));
+    if (settings.announceGroup) {
+      final name = next.name.isEmpty ? '${next.gssi}'.split('').join(' ') : next.name;
+      // App language; a voice for it missing, the name as it is in English.
+      unawaited(speakIn(name, language: L.current, fallback: name));
+    }
     await selectGroup(next.gssi);
   }
 
   /// Speaks the talkgroup name (replaced in tests).
   @visibleForTesting
-  Future<void> Function(String text) speak = PocPtt.speak;
+  /// The radio's key switched the knob to volume ([volume]) or talkgroups:
+  /// tick, then beep (1 = volume, 2 = talkgroups, [Settings.knobModeBeeps])
+  /// or say which in the app's language.
+  void onKnobMode(bool volume) {
+    knobVolume = volume;
+    unawaited(HapticFeedback.selectionClick());
+    if (settings.knobModeBeeps) {
+      unawaited(beep(volume ? 1 : 2));
+    } else {
+      final word = volume ? 'Volume' : 'Talkgroup';
+      unawaited(speakIn(tr(word), language: L.current, fallback: word));
+    }
+    notifyListeners();
+  }
+
+  /// Speaks an app text in the app's language (it may differ from the
+  /// device's); [fallback] (English) where the engine has no such voice.
+  Future<void> Function(String text, {String? language, String? fallback}) speakIn = PocPtt.speak;
+  Future<void> Function(int count) beep = PocPtt.beep;
 
   /// Moves a talkgroup to another place in the list (the knob follows this order).
   Future<void> moveTalkgroup(int from, int to) async {

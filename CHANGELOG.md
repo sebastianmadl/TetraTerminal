@@ -9,6 +9,55 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.10 (2026-12-09)
+
+- Hytera PDC680: the big PTT key now works. It belongs to the radio's
+  call app (`com.dream.call`), which hands it to a PoC app only through
+  its third-party interface. With the PDC680 profile the app now
+  registers there like a PoC app (bind `3RD_PARTY_CALL_MANAGER_SERVICE`,
+  `getPocCallApiEx` + `addDreamCallSrvListener`, `setRegisterStatus`),
+  answers the call app's ping, and takes the key from
+  `IPocCallSrvListener.onPtt` and the `ptt_status` system setting. The
+  radio must be set to hand the key over: Radio app (German "Funkgerät") > Settings >
+  Basic settings > Priority on, then "Third party first". Interface read from the call
+  app 2.5.05 of DK7TD's radio; not public API. Native:
+  `HyteraCallApi.kt`, Dart: `PocProfile.callApi`.
+  *(not yet verified on a device)*
+- Hytera PDC680: no audio went out and the level bar stayed empty (DK7TD).
+  The radio's audio driver gives the microphone to an app only in the
+  PoC audio mode (`poc_status`, as on the P60), and the app only set it
+  for model names starting with HYT-P / PNC460 / PNC560. The PDC680
+  profile now sets it whatever the model name (`PocProfile.pocAudio`).
+  *(not yet verified on a device)*
+- Hytera PDC680, knob switch (1.9.9): DK7TD could not understand the
+  spoken "Lautstärke" / "Gruppe": his radio speaks with a Chinese voice.
+  Now the switch beeps instead, once for volume and twice for
+  talkgroups (Settings > Keys and accessories > "Beep instead of
+  speech", on by default, shown while the knob changes talkgroups).
+  With speech chosen, the words and the talkgroup names are spoken in
+  the app's language, and where the engine has no voice for it in
+  English. The switch also says to take the camera off the key below
+  the PTT in the radio's system settings: the radio opens the camera
+  even while the app uses the key. *(not yet verified on a device)*
+- Hytera PDC680 status LED: the LED there belongs to the radio's DSP,
+  not to the PoC firmware the P60 has. Its firmware added
+  `setLedNotifyWithLedindex` / `turnOff` to the notification service,
+  which hands colour, on/off times and a cycle count to the DSP
+  (`CommonManager.sendControlLed`, read from the radio's framework.jar
+  and services.jar). The app now uses it where the radio's DSP service
+  exists: transmit colour 1, receive colour 2 (the values the radio's
+  own apps use, read as red and green), notice colour 3 (guess for
+  orange). The DSP makes the blink rhythm itself, so it should stay even
+  with the screen locked. The LED test page has a new section that
+  lights colour values 1 to 7 one by one to find out the real colours.
+  *(not yet verified on a device)*
+- Talker names sent in the 7-bit alphabet (real radios, e.g. via an
+  eBTS) are now decoded as the GSM default alphabet (3GPP TS 23.038), as
+  the TETRA 7-bit text coding names it, instead of ASCII: DO9BB showed
+  as "H^ls" because 0x5E is "Ü" there. Same for 7-bit SDS texts, with
+  the escape table (€, [, ], {, }, ...). Names already in the call log
+  stay as they were stored.
+
 ## 1.9.9 (2026-12-09)
 
 - Hytera PDC680: while "Knob changes talkgroups" is on, a tap on the key

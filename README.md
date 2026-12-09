@@ -25,6 +25,16 @@
 
 ## What's new
 
+### 1.9.10 (2026-12-09)
+
+- Hytera PDC680: the big PTT key works (radio set to "Third party
+  first"), and the microphone records.
+- Names from real radios with umlauts show correctly (no more "H^ls").
+- Hytera PDC680: the knob switch beeps (1x volume, 2x talkgroup) instead
+  of speaking.
+- Hytera PDC680: the status LED is driven through the radio's DSP; the
+  LED test page finds its colour values.
+
 ### 1.9.9 (2026-12-09)
 
 - Hytera PDC680: with the knob on talkgroups, the key below the PTT
@@ -39,17 +49,6 @@
 - New device profile Hytera PDC680 (PTT on the small key above the big
   one, SOS key, knob for groups or volume). Thanks to DK7TD for reading
   out the keys.
-
-### 1.9.7 (2026-12-09)
-
-- PoC LED idle flash like a Motorola MTP6650 (50 ms every 2 s),
-  or every 3, 5, 10 or 30 s.
-- The connection sheet shows how long you have been connected.
-- About: developers in a new order, sebastianmadl first, then ysamouhos
-  with the version he worked up to (1.3.0).
-- PoC radios: "LED test" under Settings > Keys and accessories switches the
-  radio's own LED patterns one by one, to find the ones that keep blinking
-  with the screen locked.
 
 All versions, with every detail: [CHANGELOG.md](CHANGELOG.md).
 

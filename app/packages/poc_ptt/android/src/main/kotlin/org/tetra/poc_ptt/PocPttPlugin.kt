@@ -8,9 +8,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
+import android.os.Parcel
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
@@ -42,6 +45,9 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     private var downAction: String? = null
     private var upAction: String? = null
     private var wake = false
+    private var hytera: HyteraCallApi? = null
+    /** Set "poc_status" whatever the model (a profile that needs it, e.g. the PDC680). */
+    private var forcePocAudio = false
 
     override fun onAttachedToEngine(b: FlutterPlugin.FlutterPluginBinding) {
         context = b.applicationContext
@@ -87,6 +93,14 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
                 PocPttHub.knobToggleKey = toggle
                 PocPttHub.sosKey = call.argument<Int>("sosKey") ?: 0
                 PocPttHub.sosEnabled = call.argument<Boolean>("sosEnabled") ?: true
+                val wantPocAudio = call.argument<Boolean>("pocAudio") ?: false
+                if (!wantPocAudio && forcePocAudio && !hasPocStatus(Build.MODEL)) setPocAudio("off")
+                forcePocAudio = wantPocAudio
+                if (call.argument<Boolean>("hyteraCallApi") == true) {
+                    (hytera ?: HyteraCallApi(context).also { hytera = it }).start()
+                } else {
+                    hytera?.stop()
+                }
                 result.success(null)
             }
             "stop" -> { stop(); result.success(null) }
@@ -95,10 +109,16 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             "keyServiceEnabled" -> result.success(keyServiceEnabled())
             "keyServiceAvailable" -> result.success(keyServiceAvailable())
             "lastSeen" -> result.success(PocPttHub.lastSeen)
-            "speak" -> { speak(call.argument<String>("text") ?: ""); result.success(null) }
+            "speak" -> {
+                speak(Utterance(call.argument<String>("text") ?: "", call.argument<String>("language"), call.argument<String>("fallback")))
+                result.success(null)
+            }
             // LED test page: one firmware pattern on or off by its id.
             "ledRaw" -> result.success(setLedRaw(call.argument<Int>("id") ?: 0, call.argument<Boolean>("on") ?: false))
+            // LED test page: the PDC680's LED in one colour value (0 = off).
+            "ledColor" -> result.success(setLedColor(call.argument<Int>("color") ?: 0))
             "led" -> result.success(showLed(call.argument<String>("state") ?: "off", call.argument<Int>("on") ?: 0, call.argument<Int>("off") ?: 0))
+            "beep" -> { beep(call.argument<Int>("count") ?: 1); result.success(null) }
             "pocAudio" -> result.success(setPocAudio(call.argument<String>("state") ?: "off"))
             "micInfo" -> result.success(micInfo())
             "openKeyServiceSettings" -> {
@@ -167,6 +187,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         clearLedRaw()
         showLed("off", 0, 0)
         setPocAudio("off")
+        hytera?.stop()
         wake = false
         applyWake()
         unregister()
@@ -183,30 +204,69 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var ttsPending: String? = null
+    private var ttsPending: Utterance? = null
 
-    /** Speaks [text] with the device's text-to-speech engine, in the device language. A newer text replaces the one being spoken. */
-    private fun speak(text: String) {
-        if (text.isEmpty()) return
+    /**
+     * A text to speak. With [language] ("de", "en") it is spoken in that
+     * language (the app's, which may differ from the device's); where the
+     * engine has no voice for it, [fallback] (English) is spoken instead, so
+     * a German word is never read out by an English voice.
+     */
+    private data class Utterance(val text: String, val language: String?, val fallback: String?)
+
+    /** Speaks with the device's text-to-speech engine. A newer text replaces the one being spoken. */
+    private fun speak(u: Utterance) {
+        if (u.text.isEmpty()) return
         if (tts == null) {
-            ttsPending = text
+            ttsPending = u
             tts = TextToSpeech(context) { status ->
                 ttsReady = status == TextToSpeech.SUCCESS
-                if (ttsReady) {
-                    runCatching { tts?.setLanguage(Locale.getDefault()) }
-                    ttsPending?.let { say(it) }
-                }
+                if (ttsReady) ttsPending?.let { say(it) }
                 ttsPending = null
             }
         } else if (ttsReady) {
-            say(text)
+            say(u)
         } else {
-            ttsPending = text
+            ttsPending = u
         }
     }
 
-    private fun say(text: String) {
-        runCatching { tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "talkgroup") }
+    private fun say(u: Utterance) {
+        val engine = tts ?: return
+        var text = u.text
+        val wanted = u.language?.let { Locale.forLanguageTag(it) } ?: Locale.getDefault()
+        val ok = runCatching { engine.isLanguageAvailable(wanted) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(false)
+        if (ok) {
+            runCatching { engine.setLanguage(wanted) }
+        } else if (u.fallback != null) {
+            text = u.fallback
+            runCatching { engine.setLanguage(Locale.ENGLISH) }
+        }
+        runCatching { engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "talkgroup") }
+    }
+
+    // ── Confirmation beeps ───────────────────────────────────────────────────
+
+    private val beepHandler = Handler(Looper.getMainLooper())
+    private var beepTone: ToneGenerator? = null
+
+    /** [count] short beeps, 250 ms apart, on the media stream. A new call cuts the last one off. */
+    private fun beep(count: Int) {
+        beepHandler.removeCallbacksAndMessages(null)
+        beepTone?.let { runCatching { it.release() } }
+        val tone = try {
+            ToneGenerator(AudioManager.STREAM_MUSIC, 90)
+        } catch (e: Throwable) {
+            beepTone = null
+            return
+        }
+        beepTone = tone
+        val n = count.coerceIn(1, 5)
+        for (i in 0 until n) beepHandler.postDelayed({ runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120) } }, i * 250L)
+        beepHandler.postDelayed({
+            runCatching { tone.release() }
+            if (beepTone === tone) beepTone = null
+        }, n * 250L + 200)
     }
 
     // ── Status LED (Hytera PoC radios) ───────────────────────────────────────
@@ -274,14 +334,18 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
 
     /**
      * The LED steady in [state], or blinking when both times are above 0:
-     * [on] ms lit, [off] ms dark. The firmware only knows steady patterns,
-     * so the rhythm is made here, where it keeps running with the screen off.
+     * [on] ms lit, [off] ms dark. The PoC firmware only knows steady
+     * patterns, so the rhythm is made here, where it keeps running with the
+     * screen off. Hytera DMR radios (PDC680) get it from their DSP instead.
      */
     private fun showLed(state: String, on: Int, off: Int): Boolean {
         ledBlink?.let { ledHandler.removeCallbacks(it) }
         ledBlink = null
         // setLed builds the reflection handles on first use; the test page needs them too.
         if (ledSet == null && !ledUnavailable) setLed("off")
+        if (ledUnavailable && dreamLedBinder() != null) {
+            return setDreamLed(dreamLedCommand(state, on, off))
+        }
         if (state == "off" || on <= 0 || off <= 0) return setLed(state)
         var lit = false
         val blink = object : Runnable {
@@ -296,6 +360,82 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         return !ledUnavailable
     }
 
+    // ── Status LED of Hytera DMR radios (PDC680) ─────────────────────────────
+
+    private var dreamLed: IBinder? = null
+    private var dreamLedChecked = false
+    private var dreamLedCmd: IntArray? = null
+    private val dreamLedRefresh = Runnable { dreamLedCmd?.let { sendDreamLed(it) }; scheduleDreamLedRefresh() }
+
+    /**
+     * The notification service of a Hytera DMR radio ("dream" firmware with a
+     * radio DSP, PDC680), or null elsewhere. Its firmware added
+     * setLedNotifyWithLedindex / turnOff to INotificationManager; the service
+     * passes them to the DSP that drives the status LED (CommonManager
+     * .sendControlLed), with no permission check. Read from the PDC680's
+     * framework.jar and services.jar; not public API. Called through the raw
+     * binder so hidden-API rules do not apply, and only when the radio's
+     * "dsp_service" exists, because on other phones these transaction codes
+     * mean something else.
+     */
+    private fun dreamLedBinder(): IBinder? {
+        if (dreamLedChecked) return dreamLed
+        dreamLedChecked = true
+        dreamLed = runCatching {
+            val get = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java)
+            if (get.invoke(null, "dsp_service") == null) return@runCatching null
+            (get.invoke(null, "notification") as? IBinder)
+                ?.takeIf { it.interfaceDescriptor == NOTIFICATION_DESCRIPTOR }
+        }.getOrNull()
+        return dreamLed
+    }
+
+    /** [cmd] = colour, on ms, off ms, cycles (see [dreamLedCommand]); null switches the LED off. */
+    private fun setDreamLed(cmd: IntArray?): Boolean {
+        ledHandler.removeCallbacks(dreamLedRefresh)
+        dreamLedCmd = cmd
+        if (cmd == null) return dreamLedTransact(TX_LED_TURN_OFF) {}
+        val ok = sendDreamLed(cmd)
+        scheduleDreamLedRefresh()
+        return ok
+    }
+
+    // The DSP repeats a pattern a given number of times; sending it again
+    // before that runs out keeps it going for as long as the state lasts.
+    private fun scheduleDreamLedRefresh() {
+        if (dreamLedCmd != null) ledHandler.postDelayed(dreamLedRefresh, DREAM_LED_REFRESH_MS)
+    }
+
+    private fun sendDreamLed(cmd: IntArray): Boolean = dreamLedTransact(TX_LED_NOTIFY) {
+        // setLedNotifyWithLedindex(ledIndex, onTime, offTime, color, cycle)
+        it.writeInt(0); it.writeInt(cmd[1]); it.writeInt(cmd[2]); it.writeInt(cmd[0]); it.writeInt(cmd[3])
+    }
+
+    private fun dreamLedTransact(code: Int, write: (Parcel) -> Unit): Boolean {
+        val b = dreamLedBinder() ?: return false
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeInterfaceToken(NOTIFICATION_DESCRIPTOR)
+            write(data)
+            b.transact(code, data, reply, 0)
+            reply.readException()
+            true
+        } catch (e: Throwable) {
+            false
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    /** LED test page: the DMR radio's LED steady in colour [color], 0 = off. */
+    private fun setLedColor(color: Int): Boolean {
+        showLed("off", 0, 0)
+        if (dreamLedBinder() == null) return false
+        return setDreamLed(if (color > 0) intArrayOf(color, DREAM_LED_STEADY_MS, 0, 1) else null)
+    }
+
     // ── Microphone of a plugged accessory (Hytera PoC radios) ────────────────
 
     private var pocAudio = "off"
@@ -308,7 +448,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
      * where nothing is set.
      */
     private fun setPocAudio(state: String): Boolean {
-        if (!hasPocStatus(Build.MODEL)) return false
+        if (!forcePocAudio && !hasPocStatus(Build.MODEL)) return false
         val want = when (state) { "half" -> "halfduplex"; "duplex" -> "duplex"; else -> "off" }
         if (want == pocAudio) return true
         return try {
@@ -328,8 +468,9 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         } catch (e: Throwable) {
             "?"
         }
-        val poc = if (hasPocStatus(Build.MODEL)) "PoC audio mode: $pocAudio" else "no PoC audio mode"
-        return "${Build.MODEL}: ${inputs.ifEmpty { "no inputs" }} ($poc)"
+        val poc = if (forcePocAudio || hasPocStatus(Build.MODEL)) "PoC audio mode: $pocAudio" else "no PoC audio mode"
+        val call = hytera?.let { ", Hytera call app: ${it.status}" } ?: ""
+        return "${Build.MODEL}: ${inputs.ifEmpty { "no inputs" }} ($poc$call)"
     }
 
     private fun inputName(type: Int): String = when (type) {
@@ -427,6 +568,30 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             val m = model?.uppercase(Locale.ROOT) ?: return false
             return m.startsWith("HYT-P") || m.startsWith("PNC460") || m.startsWith("PNC560")
         }
+
+        /**
+         * The DSP command for an LED state on a Hytera DMR radio: colour,
+         * on ms, off ms, number of cycles; null = off. Colours 1 and 2 are
+         * the ones the radio's own apps use (read as red and green), 3 for
+         * orange is a guess; all unverified until the LED test page shows
+         * them. Steady = one long cycle; blinking = enough cycles to last
+         * past the next refresh, so the DSP keeps the rhythm with the screen
+         * locked.
+         */
+        fun dreamLedCommand(state: String, on: Int, off: Int): IntArray? {
+            val color = when (state) { "tx" -> 1; "rx" -> 2; "notice" -> 3; else -> return null }
+            if (on <= 0 || off <= 0) return intArrayOf(color, DREAM_LED_STEADY_MS, 0, 1)
+            val cycles = ((DREAM_LED_COVER_MS + on + off - 1) / (on + off)).coerceIn(1, 250)
+            return intArrayOf(color, on, off, cycles)
+        }
+
+        private const val NOTIFICATION_DESCRIPTOR = "android.app.INotificationManager"
+        // INotificationManager on the PDC680 (framework.jar Stub.Proxy).
+        private const val TX_LED_NOTIFY = 3
+        private const val TX_LED_TURN_OFF = 4
+        private const val DREAM_LED_STEADY_MS = 60000
+        private const val DREAM_LED_REFRESH_MS = 45000L
+        private const val DREAM_LED_COVER_MS = 120000
 
         // LED modes of the vendor settings manager.
         private const val LED_POC_CALL_HOLD = 18
