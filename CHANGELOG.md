@@ -9,6 +9,19 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.14 (2026-12-10)
+
+- Late entry when changing the talkgroup: switching to a group whose call
+  is already running now joins that call and plays the rest of the over.
+  The server often counts the connection into the call before the switch
+  (routing without affiliation, a talkgroup pool, or the connection was
+  still in the call from before it left the group) and then sends no new
+  call header; the app used to throw the first header away because it was
+  not on the group yet, so the over stayed silent until the next one. The
+  app now keeps the header of a call on a group it is not on and uses it
+  when it joins that group. Only reconnecting used to help. Found by
+  Sebastian on TetraPack 26200 through a talkgroup pool.
+
 ## 1.9.13 (2026-12-10)
 
 - Hytera PDC680: the key above the PTT (300) switches the knob between

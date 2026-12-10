@@ -131,6 +131,12 @@ pub struct CallEngine {
     /// The talkgroup the user switched away from while a call ran there, and
     /// until when its calls stay silent (see [`LEFT_GROUP_HOLD`]).
     left: Option<(u32, Instant)>,
+    /// Group calls running on talkgroups we are not affiliated to right now,
+    /// kept silently: the server may already have counted this connection in
+    /// (routing without affiliation, or still in the call from before we
+    /// left the group), and then sends no new GROUP_TX when we affiliate.
+    /// Affiliating to the group takes the call over (late entry).
+    dormant: BTreeMap<u32, GroupActivity>,
 }
 
 /// Changing the talkgroup by hand ends the call heard on the device. With
@@ -141,7 +147,7 @@ pub const LEFT_GROUP_HOLD: Duration = Duration::from_secs(15);
 
 impl CallEngine {
     pub fn new(cfg: CallConfig) -> Self {
-        Self { cfg, selected_group: None, groups: Vec::new(), activity: BTreeMap::new(), private: None, tx: None, focus: None, left: None }
+        Self { cfg, selected_group: None, groups: Vec::new(), activity: BTreeMap::new(), private: None, tx: None, focus: None, left: None, dormant: BTreeMap::new() }
     }
 
     pub fn issi(&self) -> u32 {
@@ -161,8 +167,25 @@ impl CallEngine {
         for gssi in gone {
             if let Some(a) = self.activity.remove(&gssi) {
                 out.push(Output::Event(CallEvent::GroupTxEnded { gssi, id: a.id, cause: 0 }));
+                self.dormant.insert(gssi, a);
             }
         }
+        // Late entry: a call already running on a group we just joined is
+        // heard from here on (its remaining frames reach us).
+        let joined: Vec<u32> = self.dormant.keys().copied().filter(|g| self.groups.contains(g) && !self.activity.contains_key(g)).collect();
+        for gssi in joined {
+            if let Some(a) = self.dormant.remove(&gssi) {
+                out.push(Output::Event(CallEvent::GroupTxStarted {
+                    gssi,
+                    talker: a.talker,
+                    talker_name: a.talker_name.clone(),
+                    priority: a.priority,
+                    id: a.id,
+                }));
+                self.activity.insert(gssi, a);
+            }
+        }
+        self.dormant.retain(|g, _| !self.groups.contains(g));
         self.refocus(&mut out);
         out
     }
@@ -420,7 +443,7 @@ impl CallEngine {
         match msg {
             Message::CallControl { state, id, payload } => self.on_call_control(*state, *id, payload, &mut out),
             Message::Frame { kind: p::FRAME_TRAFFIC_CHANNEL, id, .. } => {
-                for a in self.activity.values_mut() {
+                for a in self.activity.values_mut().chain(self.dormant.values_mut()) {
                     if a.id == *id {
                         a.last_seen = Instant::now();
                     }
@@ -448,6 +471,7 @@ impl CallEngine {
                         self.refocus(out);
                         return;
                     }
+                self.dormant.retain(|_, a| a.id != id);
                 if let Some((&gssi, _)) = self.activity.iter().find(|(_, a)| a.id == id) {
                     self.activity.remove(&gssi);
                     out.push(Output::Event(CallEvent::GroupTxEnded { gssi, id, cause: c }));
@@ -466,8 +490,19 @@ impl CallEngine {
             return; // echo of our own transmission
         }
         if !self.groups.contains(&g.destination) {
-            return; // not affiliated here
+            // Not affiliated here: kept silently for a late entry.
+            let a = GroupActivity {
+                id,
+                gssi: g.destination,
+                talker: g.source,
+                talker_name: g.mnemonic.clone(),
+                priority: g.priority,
+                last_seen: Instant::now(),
+            };
+            self.dormant.insert(g.destination, a);
+            return;
         }
+        self.dormant.remove(&g.destination);
         if self.can_preempt(g.priority, self.busy_priority().unwrap_or(0)) && self.busy_priority().is_some() {
             self.preempt_local(out);
         }
@@ -598,6 +633,7 @@ impl CallEngine {
             self.activity.remove(&gssi);
             out.push(Output::Event(CallEvent::GroupTxEnded { gssi, id, cause: cause::EXPIRY_OF_TIMER }));
         }
+        self.dormant.retain(|_, a| now.duration_since(a.last_seen) <= RX_STALE);
         if !out.is_empty() {
             self.refocus(&mut out);
         }
@@ -784,10 +820,14 @@ mod tests {
         assert!(out.contains(&Output::Event(CallEvent::GroupTxEnded { gssi: TG, id: a, cause: 0 })));
         assert!(out.contains(&Output::Event(CallEvent::Focus(None))));
         assert_eq!(e.group_activity().count(), 0);
-        // The same groups again (a list edit): a running call is kept.
+        // A list edit that adds TG back: the running call on 92 is kept and
+        // stays heard; the call still running on TG is known again (late
+        // entry) but does not take over the selected group.
         let b = Uuid::new_v4();
         e.on_message(&group_tx(b, 2040009, 92, 1));
-        assert!(e.set_groups(vec![92, TG], Some(92)).is_empty());
+        let out = e.set_groups(vec![92, TG], Some(92));
+        assert_eq!(started(&out), vec![a]);
+        assert!(!out.iter().any(|o| matches!(o, Output::Event(CallEvent::GroupTxEnded { .. }) | Output::Event(CallEvent::Focus(_)))));
         assert_eq!(e.focus(), Some(b));
     }
 
@@ -899,5 +939,51 @@ mod tests {
         assert_eq!(states(&out), vec![p::CALL_RELEASE]);
         assert!(e.private_call().is_none());
         assert_eq!(e.group_activity().count(), 0);
+    }
+
+    fn started(out: &[Output]) -> Vec<Uuid> {
+        out.iter().filter_map(|o| if let Output::Event(CallEvent::GroupTxStarted { id, .. }) = o { Some(*id) } else { None }).collect()
+    }
+
+    #[test]
+    fn late_entry_into_call_announced_before_affiliation() {
+        // The server routes the call to us before we affiliate (no affiliation
+        // needed, or a pool leg) and sends no new GROUP_TX when we switch.
+        let mut e = engine();
+        let id = Uuid::new_v4();
+        let out = e.on_message(&group_tx(id, PEER, 93, 1));
+        assert!(started(&out).is_empty(), "not affiliated: silent");
+        assert_eq!(e.focus(), None);
+        let out = e.set_groups(vec![TG, 92, 93], Some(93));
+        assert_eq!(started(&out), vec![id], "switching to the group joins the running call");
+        assert_eq!(e.focus(), Some(id));
+        assert_eq!(e.group_activity().next().map(|a| a.talker), Some(PEER));
+    }
+
+    #[test]
+    fn late_entry_after_leaving_and_coming_back() {
+        let mut e = engine();
+        let id = Uuid::new_v4();
+        e.on_message(&group_tx(id, PEER, 92, 1));
+        let out = e.set_groups(vec![TG], Some(TG));
+        assert!(out.contains(&Output::Event(CallEvent::GroupTxEnded { gssi: 92, id, cause: 0 })));
+        assert_eq!(e.focus(), None);
+        let out = e.set_groups(vec![TG, 92], Some(92));
+        assert_eq!(started(&out), vec![id], "back on the group: the still running call is heard again");
+        assert_eq!(e.focus(), Some(id));
+    }
+
+    #[test]
+    fn no_late_entry_into_ended_or_stale_call() {
+        let mut e = engine();
+        let ended = Uuid::new_v4();
+        e.on_message(&group_tx(ended, PEER, 93, 1));
+        e.on_message(&cc(p::CALL_GROUP_IDLE, ended, CallPayload::Cause(0)));
+        let stale = Uuid::new_v4();
+        e.on_message(&group_tx(stale, PEER, 94, 1));
+        e.tick(Instant::now() + RX_STALE + Duration::from_secs(1));
+        let out = e.set_groups(vec![TG, 92, 93, 94], Some(93));
+        assert!(started(&out).is_empty());
+        assert_eq!(e.focus(), None);
     }
 }

@@ -25,6 +25,11 @@
 
 ## What's new
 
+### 1.9.14 (2026-12-10)
+
+- Late entry: switching to a talkgroup with a call already running joins
+  that call at once, without reconnecting.
+
 ### 1.9.13 (2026-12-10)
 
 - Hytera PDC680: the key above the PTT switches the knob between volume
