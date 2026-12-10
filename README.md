@@ -29,6 +29,8 @@
 
 - Android: contacts can be edited and deleted on small PoC screens again
   (the menu was cut off).
+- Talkgroup menu uses the whole screen down to the tab bar when the list
+  is long (more groups visible on a PoC radio).
 
 ### 1.9.14 (2026-12-10)
 

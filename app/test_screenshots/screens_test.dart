@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tetra_terminal/ui/glass.dart';
 import 'package:tetra_terminal/model/settings.dart';
 import 'package:tetra_terminal/model/contacts.dart';
+import 'package:tetra_terminal/screens/talkgroups_screen.dart';
 import 'package:tetra_terminal/model/terminal_model.dart';
 import 'package:tetra_terminal/screens/home_screen.dart';
 import 'package:tetra_terminal/screens/messages_screen.dart';
@@ -170,6 +171,14 @@ void main() {
   testWidgets('23 radio, group menu open', (t) async {
     await _shot(t, '23-radio-group-menu', _model(), const HomeScreen(), act: (t) async {
       await t.tap(find.textContaining('Scan ·'));
+    });
+  });
+
+  testWidgets('33 android group menu on a small PoC screen uses the room down to the tab bar', (t) async {
+    final m = _model();
+    m.settings.talkgroups.addAll([Talkgroup(23200, 'Tetra DMO Austria'), Talkgroup(9990, 'Parrot 2'), Talkgroup(26200, 'TAC1 DE')]);
+    await _shot(t, '33-android-group-menu-small', m, const HomeScreen(), p: TargetPlatform.android, size: const Size(360, 640), act: (t) async {
+      await t.tap(find.byType(GroupPicker));
     });
   });
 

@@ -16,6 +16,11 @@ tests but still wait for a test on real hardware.
   at about half the height, so the last entries, Edit and Delete of a
   contact, were cut off and could not be reached. Normal phones with a large
   font were affected too. iOS was not. Found by Sebastian on the P60.
+- Talkgroup menu (tap the status card): when the whole list does not fit
+  under the card, the menu moves up as far as it needs to, up to the top
+  of the screen, and uses all the room down to the tab bar before the list
+  scrolls. On a PoC radio it showed only about three groups. Asked for by
+  Sebastian (P60).
 
 ## 1.9.14 (2026-12-10)
 

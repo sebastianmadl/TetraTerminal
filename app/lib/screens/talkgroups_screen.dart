@@ -140,24 +140,42 @@ class GroupPicker extends StatelessWidget {
       transitionBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       pageBuilder: (ctx, _, __) {
         final media = MediaQuery.of(ctx);
-        // Below the button; on a short screen as far up as it needs to be.
-        // Stay clear of the tab bar (Android: the navigation bar is not part of the padding).
-        final room = media.size.height - media.padding.bottom - (isApple(ctx) ? 24 : 96);
-        final y = top.clamp(media.padding.top + 8, (room - 280).clamp(media.padding.top + 8, double.infinity)).toDouble();
-        return Stack(children: [
-          Positioned(
-            left: Tokens.gutter,
-            right: Tokens.gutter,
-            top: y,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: room - y),
-              child: ListenableBuilder(listenable: m, builder: (ctx, _) => _GroupMenu(m, onManageGroups: onManageGroups)),
-            ),
-          ),
-        ]);
+        // Down to just above the tab bar (Android: its height is known, the
+        // navigation bar is not part of the padding on every device).
+        final tabBar = isApple(ctx) ? 24.0 : (media.size.height < TabPage.compactHeight ? 54.0 : 64.0) + 8;
+        final bottom = media.size.height - media.padding.bottom - tabBar;
+        return CustomSingleChildLayout(
+          delegate: GroupMenuLayout(below: top, minTop: media.padding.top + 8, bottom: bottom, gutter: Tokens.gutter),
+          child: ListenableBuilder(listenable: m, builder: (ctx, _) => _GroupMenu(m, onManageGroups: onManageGroups)),
+        );
       },
     );
   }
+}
+
+/// Places the group menu under the status card. When the whole list does not
+/// fit there (a long list, a small PoC screen) the menu moves up as far as it
+/// needs to, up to the top of the screen, and uses all the room down to the
+/// tab bar; only then does the list scroll.
+class GroupMenuLayout extends SingleChildLayoutDelegate {
+  GroupMenuLayout({required this.below, required this.minTop, required this.bottom, required this.gutter});
+  final double below, minTop, bottom, gutter;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => BoxConstraints(
+        minWidth: constraints.maxWidth - 2 * gutter,
+        maxWidth: constraints.maxWidth - 2 * gutter,
+        maxHeight: (bottom - minTop).clamp(0, double.infinity),
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final y = below.clamp(minTop, (bottom - childSize.height).clamp(minTop, double.infinity));
+    return Offset(gutter, y);
+  }
+
+  @override
+  bool shouldRelayout(GroupMenuLayout old) => old.below != below || old.minTop != minTop || old.bottom != bottom || old.gutter != gutter;
 }
 
 class _GroupMenu extends StatelessWidget {
