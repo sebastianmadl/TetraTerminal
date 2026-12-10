@@ -746,12 +746,15 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                 ],
                 if (PocProfile.byId(s.pocProfile)?.knobIsVolume ?? false)
                   SwitchRow(
+                    key: const ValueKey('knob-groups'),
                     title: 'Knob changes talkgroups',
-                    subtitle: 'The key below the PTT switches the knob to volume and back. Take the camera off that key in the radio\'s system settings, or it opens anyway',
+                    subtitle: s.pocKeys.knobToggle != 0
+                        ? 'Otherwise the knob starts on volume. The key above the PTT switches between volume and talkgroups at any time'
+                        : 'Otherwise the knob stays on volume',
                     value: s.knobForGroups,
                     onChanged: (v) => set(() => s.knobForGroups = v),
                   ),
-                if ((PocProfile.byId(s.pocProfile)?.knobIsVolume ?? false) && s.knobForGroups)
+                if ((PocProfile.byId(s.pocProfile)?.knobIsVolume ?? false) && (s.knobForGroups || s.pocKeys.knobToggle != 0))
                   SwitchRow(
                     title: 'Beep instead of speech',
                     subtitle: 'When the knob switches: 1 beep = volume, 2 beeps = talkgroup',
@@ -1103,6 +1106,13 @@ String bigPttText(HyteraState? s, {bool waiting = false}) {
 /// own apps use 1 and 2; what the others show is for the test to find out.
 const dmrLedColors = 7;
 
+/// Green flash lengths (ms, one flash every [dmrFlashPeriodMs]) on the LED
+/// test page: which ones the PDC680's DSP shows is not known. Hytera's own
+/// radio app flashes 400 ms; the app's idle flash is 50 ms (sent as 100 ms
+/// to DMR radios for now).
+const dmrFlashMs = [50, 100, 200, 400];
+const dmrFlashPeriodMs = 2000;
+
 /// Switches the firmware's LED patterns one by one, so the user can see on the
 /// radio which ones blink by themselves (also with the screen locked).
 class LedTestPage extends StatefulWidget {
@@ -1116,6 +1126,7 @@ class _LedTestPageState extends State<LedTestPage> {
   int? _on;
   bool _failed = false;
   int? _color;
+  int? _flash;
   bool _colorFailed = false;
 
   @override
@@ -1128,7 +1139,7 @@ class _LedTestPageState extends State<LedTestPage> {
   void dispose() {
     final id = _on;
     if (id != null) PocPtt.ledRaw(id, false);
-    if (_color != null) PocPtt.ledColor(0);
+    if (_color != null || _flash != null) PocPtt.ledColor(0);
     _m.setLedTesting(false);
     super.dispose();
   }
@@ -1150,6 +1161,19 @@ class _LedTestPageState extends State<LedTestPage> {
     if (!mounted) return;
     setState(() {
       _color = off ? null : color;
+      _flash = null;
+      _colorFailed = !ok;
+    });
+  }
+
+  /// Green flashing without end, [ms] lit in every [dmrFlashPeriodMs].
+  Future<void> _pickFlash(int ms) async {
+    final off = _flash == ms;
+    final ok = await PocPtt.ledColor(off ? 0 : 2, on: ms, off: dmrFlashPeriodMs - ms);
+    if (!mounted) return;
+    setState(() {
+      _flash = off ? null : ms;
+      _color = null;
       _colorFailed = !ok;
     });
   }
@@ -1162,7 +1186,7 @@ class _LedTestPageState extends State<LedTestPage> {
             header: tr('DMR radios (PDC680)'),
             footer: _colorFailed
                 ? tr('This device has no DMR status LED for the app.')
-                : tr('Tap a colour value to light the LED, tap it again to switch it off. Note which colour each value shows.'),
+                : tr('Tap a colour value to light the LED, tap it again to switch it off. Note which colour each value shows, and which green flashes you see (also with the screen locked).'),
             children: [
               for (var c = 1; c <= dmrLedColors; c++)
                 Tile(
@@ -1170,6 +1194,13 @@ class _LedTestPageState extends State<LedTestPage> {
                   title: '${tr('Colour')} $c',
                   trailing: _color == c ? const Icon(CupertinoIcons.lightbulb_fill) : null,
                   onTap: () => _pickColor(c),
+                ),
+              for (final ms in dmrFlashMs)
+                Tile(
+                  key: ValueKey('led-flash-$ms'),
+                  title: tr('Green flash {0} ms every 2 s', [ms]),
+                  trailing: _flash == ms ? const Icon(CupertinoIcons.lightbulb_fill) : null,
+                  onTap: () => _pickFlash(ms),
                 ),
             ],
           ),

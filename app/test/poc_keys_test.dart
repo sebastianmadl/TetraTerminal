@@ -9,17 +9,35 @@ void main() {
   test('P60: the plugin knows its keys, no codes are passed', () {
     final s = Settings();
     expect(s.pocProfile, PocProfile.hyteraP60.id);
-    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, knobToggle: 0, callApi: false, pocAudio: false),
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false),
         reason: 'the P60 gets its audio mode by model name, its PTT by broadcast');
   });
 
-  test('PDC680: small key 300 is the PTT, SOS 305; the knob keeps the volume unless switched to groups', () {
+  test('PDC680: key 300 above the PTT switches the knob at any time, the camera key 301 stays free, SOS 305', () {
     final s = Settings()..setPocProfile(PocProfile.hyteraPdc680.id);
     expect(PocProfile.all.map((p) => p.name), contains('Hytera PDC680'));
-    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 0, knobPrev: 0, sos: 305, knobToggle: 0, callApi: true, pocAudio: true), reason: 'volume knob left alone, camera key too');
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 300, knobVolume: true, callApi: true, pocAudio: true),
+        reason: 'the big PTT comes through the call app; the knob starts on volume, 300 switches it to talkgroups');
     s.knobForGroups = true;
-    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 301, callApi: true, pocAudio: true),
-        reason: 'clockwise 24 = next group; 301 below the PTT switches the knob to volume and back');
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 300, knobVolume: false, callApi: true, pocAudio: true),
+        reason: 'clockwise 24 = next group from the start; 300 switches to volume and back');
+    expect([s.pocKeys.ptt, s.pocKeys.knobToggle], isNot(contains(301)), reason: 'DK7TD wants the camera key back');
+  });
+
+  test('the knob mode starts over only when its key or start mode changes', () {
+    final s = Settings()..setPocProfile(PocProfile.hyteraPdc680.id);
+    final m = TerminalModel(s)..syncKnobStart();
+    expect(m.knobVolume, isTrue, reason: 'starts on volume');
+    m.knobVolume = false; // the radio's key switched it to talkgroups
+    m.syncKnobStart();
+    expect(m.knobVolume, isFalse, reason: 'another settings change keeps what the key chose');
+    s.knobForGroups = true;
+    m.syncKnobStart();
+    expect(m.knobVolume, isFalse);
+    m.knobVolume = true;
+    s.knobForGroups = false;
+    m.syncKnobStart();
+    expect(m.knobVolume, isTrue, reason: 'new start mode: volume');
   });
 
   test('PDC680: big PTT through the call app, microphone in the PoC audio mode', () {
@@ -70,10 +88,10 @@ void main() {
     final s = Settings()
       ..setPocProfile(PocProfile.hyteraPdc680.id)
       ..setPocProfile(PocProfile.customId);
-    expect(s.pocKeys, (ptt: 300, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 0, callApi: false, pocAudio: false),
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false),
         reason: 'the Hytera call app and audio mode belong to the PDC680 profile only');
-    s.pocPttKeyCode = 301;
-    expect(s.pocKeys.ptt, 301);
+    s.pocPttKeyCode = 300;
+    expect(s.pocKeys.ptt, 300);
   });
 
   test('the knob choice is stored', () async {

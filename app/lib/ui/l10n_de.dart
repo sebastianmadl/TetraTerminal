@@ -825,8 +825,9 @@ const german = <String, String>{
   'DMR radios (PDC680)': 'DMR-Funkgeräte (PDC680)',
   'PoC radios (P60)': 'PoC-Funkgeräte (P60)',
   'This device has no DMR status LED for the app.': 'Dieses Gerät hat keine DMR-Status-LED für die App.',
-  'Tap a colour value to light the LED, tap it again to switch it off. Note which colour each value shows.':
-      'Tippe auf einen Farbwert, um die LED einzuschalten, nochmal tippen schaltet sie aus. Schreib dir auf, welche Farbe jeder Wert zeigt.',
+  'Tap a colour value to light the LED, tap it again to switch it off. Note which colour each value shows, and which green flashes you see (also with the screen locked).':
+      'Tippe auf einen Farbwert, um die LED einzuschalten, nochmal tippen schaltet sie aus. Schreib dir auf, welche Farbe jeder Wert zeigt und welche grünen Blitzer du siehst (auch bei gesperrtem Bildschirm).',
+  'Green flash {0} ms every 2 s': 'Grüner Blitzer {0} ms alle 2 s',
   'Colour': 'Farbe',
   'Tap a pattern to switch it on, tap it again to switch it off. Then lock the screen: a pattern that keeps blinking evenly is made by the radio itself. Leaving the page gives the LED back to the app.':
       'Tipp ein Muster an, um es einzuschalten, nochmal, um es auszuschalten. Dann den Bildschirm sperren: ein Muster, das gleichmäßig weiterblinkt, macht das Funkgerät selbst. Beim Verlassen der Seite bekommt die App die LED zurück.',
@@ -869,8 +870,9 @@ const german = <String, String>{
   'Unprocessed': 'Unbearbeitet',
   'built-in': 'eingebaut',
   'wired headset': 'Kabel-Headset',
-  'The key below the PTT switches the knob to volume and back. Take the camera off that key in the radio\'s system settings, or it opens anyway':
-      'Die Taste unter der PTT schaltet den Knopf auf Lautstärke und zurück. Die Kamera in den Systemeinstellungen von der Taste nehmen, sonst geht sie trotzdem auf',
+  'Otherwise the knob starts on volume. The key above the PTT switches between volume and talkgroups at any time':
+      'Sonst startet der Knopf auf Lautstärke. Die Taste über der PTT schaltet jederzeit zwischen Lautstärke und Gruppe um',
+  'Otherwise the knob stays on volume': 'Sonst bleibt der Knopf auf Lautstärke',
   'Talkgroup': 'Gruppe',
   'Beep instead of speech': 'Piepsen statt Ansage',
   'When the knob switches: 1 beep = volume, 2 beeps = talkgroup': 'Beim Umschalten des Knopfs: 1x Piepsen = Lautstärke, 2x = Gruppe',

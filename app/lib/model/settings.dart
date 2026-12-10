@@ -360,6 +360,8 @@ class Settings {
   int knobPrevKey = 0;
   /// On a radio whose knob is the volume knob ([PocProfile.knobIsVolume]):
   /// the knob changes talkgroups instead. Off by default, so the volume stays.
+  /// With a toggle key ([PocProfile.knobToggleKey]) this is only the mode the
+  /// knob starts in: the key switches it at any time.
   bool knobForGroups = false;
   /// The knob switch (volume / talkgroups) answers with beeps instead of
   /// speech: 1 = volume, 2 = talkgroups. On by default: the PDC680 speaks
@@ -368,22 +370,27 @@ class Settings {
 
   /// The key codes handed to the PoC plugin. A custom profile passes its own;
   /// a radio the plugin knows ([PocProfile.builtIn]) passes none; any other
-  /// profile passes its codes, the knob only if it may change groups.
-  /// The toggle key only counts while the knob changes groups. [callApi] and
-  /// [pocAudio] come from the profile ([PocProfile.callApi],
+  /// profile passes its codes. A volume knob ([PocProfile.knobIsVolume]) with
+  /// a toggle key is always passed with that key, [knobVolume] saying which
+  /// mode it starts in; without a toggle key only while it changes groups.
+  /// [callApi] and [pocAudio] come from the profile ([PocProfile.callApi],
   /// [PocProfile.pocAudio]); a custom profile uses neither.
-  ({int ptt, String downAction, int knobNext, int knobPrev, int sos, int knobToggle, bool callApi, bool pocAudio}) get pocKeys {
-    if (pocCustom) return (ptt: pocPttKeyCode, downAction: pocPttDownAction, knobNext: knobNextKey, knobPrev: knobPrevKey, sos: pocSosKeyCode, knobToggle: 0, callApi: false, pocAudio: false);
+  ({int ptt, String downAction, int knobNext, int knobPrev, int sos, int knobToggle, bool knobVolume, bool callApi, bool pocAudio}) get pocKeys {
+    if (pocCustom) {
+      return (ptt: pocPttKeyCode, downAction: pocPttDownAction, knobNext: knobNextKey, knobPrev: knobPrevKey, sos: pocSosKeyCode, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false);
+    }
     final p = PocProfile.byId(pocProfile) ?? PocProfile.hyteraP60;
-    if (p.builtIn) return (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, knobToggle: 0, callApi: p.callApi, pocAudio: p.pocAudio);
-    final knob = !p.knobIsVolume || knobForGroups;
+    if (p.builtIn) return (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, knobToggle: 0, knobVolume: false, callApi: p.callApi, pocAudio: p.pocAudio);
+    final toggle = p.knobIsVolume ? p.knobToggleKey : 0;
+    final knob = !p.knobIsVolume || knobForGroups || toggle != 0;
     return (
       ptt: p.pttKey,
       downAction: p.pttDownAction,
       knobNext: knob ? p.knobNextKey : 0,
       knobPrev: knob ? p.knobPrevKey : 0,
       sos: p.sosKey,
-      knobToggle: knob && p.knobIsVolume ? p.knobToggleKey : 0,
+      knobToggle: toggle,
+      knobVolume: toggle != 0 && !knobForGroups,
       callApi: p.callApi,
       pocAudio: p.pocAudio,
     );
@@ -645,11 +652,12 @@ class PocProfile {
   /// The plugin knows this radio's firmware keys by itself (key broadcasts),
   /// so no codes are passed.
   final bool builtIn;
-  /// The knob is the volume knob (Android volume keys): it changes groups
-  /// only when [Settings.knobForGroups] is on, else the volume stays on it.
+  /// The knob is the volume knob (Android volume keys): it starts on
+  /// talkgroups only when [Settings.knobForGroups] is on, else the volume
+  /// stays on it.
   final bool knobIsVolume;
-  /// Key that switches the knob back to volume and again to talkgroups while
-  /// it changes groups ([Settings.knobForGroups]); 0 = none.
+  /// Key that switches a volume knob between volume and talkgroups at any
+  /// time; 0 = none (then [Settings.knobForGroups] decides for good).
   final int knobToggleKey;
   /// The radio's own call app owns the big PTT key and hands it to a PoC app
   /// registered through its third-party interface (Hytera "dream" radios).
@@ -660,16 +668,16 @@ class PocProfile {
 
   static const customId = 'custom';
   static const hyteraP60 = PocProfile('hytera-p60', 'Hytera P60', pttKey: 142, knobNextKey: 292, knobPrevKey: 293, sosKey: 132, builtIn: true);
-  /// Codes read out by DK7TD on his PDC680 (2026-12-09): the big PTT belongs to
-  /// the built-in DMR app, so the small key above it (300) is the PTT; SOS
-  /// 305; the knob sends the volume keys 24 (clockwise) and 25; the key
-  /// below the PTT (301, camera by default) toggles the knob to volume.
-  /// The big PTT comes through the call app's third-party interface. The
-  /// microphone gave no level so far (DK7TD); "poc_status" is unknown to this
-  /// radio's software but stays on, because the call app is told about each
-  /// transmission along with it (see the microphone test page).
+  /// Codes read out by DK7TD on his PDC680 (2026-12-09): SOS 305; the knob
+  /// sends the volume keys 24 (clockwise) and 25. The big PTT comes through
+  /// the call app's third-party interface (works since 1.9.12, DK7TD), so
+  /// the small key above it (300, the PTT up to 1.9.12) switches the knob
+  /// between volume and talkgroups, and the key below the PTT (301) keeps
+  /// its camera (wish of Sebastian and DK7TD, 2026-12-10). "poc_status" is
+  /// unknown to this radio's software but stays on, because the call app is
+  /// told about each transmission along with it, which frees the microphone.
   static const hyteraPdc680 = PocProfile('hytera-pdc680', 'Hytera PDC680',
-      pttKey: 300, knobNextKey: 24, knobPrevKey: 25, sosKey: 305, knobIsVolume: true, knobToggleKey: 301, callApi: true, pocAudio: true);
+      pttKey: 0, knobNextKey: 24, knobPrevKey: 25, sosKey: 305, knobIsVolume: true, knobToggleKey: 300, callApi: true, pocAudio: true);
   static const all = [hyteraP60, hyteraPdc680];
 
   static PocProfile? byId(String id) {

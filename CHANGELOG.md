@@ -9,6 +9,31 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.13 (2026-12-10)
+
+- Hytera PDC680: the key above the PTT (300) switches the knob between
+  volume and talkgroups at any time, with one beep for volume and two for
+  talkgroups. "Knob changes talkgroups" now only sets the mode the knob
+  starts in. The key below the PTT (301) is no longer used and keeps its
+  camera; key 300 is no longer a PTT, since the big PTT works through the
+  call app. Asked for by DK7TD.
+- Hytera PDC680: while the call app hands the big PTT to the app, it also
+  takes the top key (the orange SOS key) and the knob's channel keys
+  (after the knob is pressed into channel mode) from the radio and reports
+  them through its third-party interface. The SOS key now works from
+  there too (status 1 down, 2 held, 0 / 3 released, as in Hytera's own
+  client library), and the knob in channel mode changes the talkgroup
+  (up = next). Read from the call app; *(not yet verified on a device)*
+- Hytera PDC680 status LED: a new LED pattern is sent only after the old
+  one is switched off. Sent on top of a running one, the radio kept the
+  old one: red stayed for about a minute after transmitting and the green
+  idle flash never showed (DK7TD). Blinking now runs without end (cycle 0,
+  as Hytera's call app and the system vibrator use it), so it needs no
+  refresh and keeps going while the radio sleeps; flashes last at least
+  100 ms there. *(not yet verified on a device)*
+- LED test page: green flashes of 50, 100, 200 and 400 ms every 2 s for
+  the PDC680, to find which flash lengths its LED shows.
+
 ## 1.9.12 (2026-12-10)
 
 - Hytera PDC680 big PTT: the call app (`com.dream.call` 2.5.05) counts a
@@ -17,7 +42,9 @@ tests but still wait for a test on real hardware.
   with the radio whatever the radio settings said. The app now registers
   with type 1, stops the call app's ping check (`setCallLibVersionInfo`)
   and checks every 30 s that it is still registered (another PoC app can
-  unregister it). *(not yet verified on a device)*
+  unregister it). Confirmed on DK7TD's PDC680 with "Third party first";
+  the microphone works on it too (the call app releases it once told
+  about the transmission, since 1.9.11).
 - Hytera PDC680: Settings > Keys and accessories has a "Big PTT" row
   that shows who the call app gives the key to (the app or the radio),
   and the device row names both radio settings it needs: "Priority" on

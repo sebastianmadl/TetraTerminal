@@ -748,6 +748,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     }
     // A radio the plugin knows (P60) needs no key codes; see Settings.pocKeys.
     final keys = settings.pocKeys;
+    syncKnobStart();
     await PocPtt.configure(
       keyCode: keys.ptt,
       downAction: keys.downAction,
@@ -756,6 +757,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       knobPrevKey: keys.knobPrev,
       sosKey: keys.sos,
       knobToggleKey: keys.knobToggle,
+      knobVolume: keys.knobVolume,
       sosEnabled: settings.sosKeyEnabled,
       hyteraCallApi: keys.callApi,
       pocAudio: keys.pocAudio,
@@ -763,8 +765,20 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// The knob sets the volume for now (toggled with the radio's key, see
-  /// [PocProfile.knobToggleKey]); the native side resets it on a new key.
+  /// [PocProfile.knobToggleKey]); back to the start mode when the key or
+  /// [Settings.knobForGroups] changes.
   bool knobVolume = false;
+  (int, bool)? _knobSetup;
+
+  /// Same rule as the native side: the knob starts over in its start mode
+  /// only when its toggle key or the start mode changes.
+  @visibleForTesting
+  void syncKnobStart() {
+    final keys = settings.pocKeys;
+    if ((keys.knobToggle, keys.knobVolume) == _knobSetup) return;
+    _knobSetup = (keys.knobToggle, keys.knobVolume);
+    knobVolume = keys.knobVolume;
+  }
 
   /// The on-screen PTT button (Android can hide it for radios with a hardware PTT).
   bool get showSoftPtt => defaultTargetPlatform != TargetPlatform.android || settings.showPttButton;

@@ -29,6 +29,8 @@ object PocPttHub {
      */
     @Volatile var knobToggleKey: Int = 0
     @Volatile var knobVolume: Boolean = false
+    /** The mode the knob starts in (and returns to when the setting changes). */
+    @Volatile var knobStartVolume: Boolean = false
     /** Whether the SOS key is used at all. */
     @Volatile var sosEnabled: Boolean = true
     /** True while the settings screen waits for "press your PTT key now". */

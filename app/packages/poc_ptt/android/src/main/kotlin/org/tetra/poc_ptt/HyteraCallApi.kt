@@ -39,7 +39,12 @@ import android.provider.Settings
  *    that check, so this app sends no pong of its own and still answers pings;
  *  - the PTT then arrives as IPocCallSrvListener.onPtt and, at the same time,
  *    as the system setting [PTT_STATUS] (1 = down). Both feed
- *    [PocPttHub.setPressed], which drops the duplicate.
+ *    [PocPttHub.setPressed], which drops the duplicate;
+ *  - with the PTT it takes the top key (DSP key 93, the SOS key) and, unless
+ *    the radio's "switch knobs in the same group" option is on, the channel
+ *    keys (16 up / 17 down, the knob after a press) from the radio and reports
+ *    them as onTopButton / onChannelButtonChanged (DrmCallManager
+ *    .processButtonsForVoipBaseOnRssi, DspProxy unsolKeyStatus).
  * The call app keys every third party under the same empty name, so another
  * PoC app can unregister us: a check every [HEALTH_CHECK_MS] registers again.
  *
@@ -87,8 +92,8 @@ class HyteraCallApi(private val context: Context) {
             when (code) {
                 L_ON_RSSI -> onKeyOwner(data.readInt())
                 L_ON_PTT -> onPtt(data.readInt() != 0, "Hytera PTT")
-                L_ON_TOP_BUTTON -> PocPttHub.lastSeen = "Hytera top key ${data.readInt()}"
-                L_ON_CHANNEL_BUTTON -> PocPttHub.lastSeen = "Hytera channel key ${data.readInt()}"
+                L_ON_TOP_BUTTON -> onTopKey(data.readInt())
+                L_ON_CHANNEL_BUTTON -> onChannelKey(data.readInt() != 0)
                 L_ON_EXTRA_TOP_BUTTON -> PocPttHub.lastSeen = "Hytera extra top key ${data.readInt()} ${data.readInt()}"
             }
             reply?.writeNoException()
@@ -317,6 +322,27 @@ class HyteraCallApi(private val context: Context) {
     }
 
     /**
+     * The top key (the orange emergency key; Android key 305 on the PDC680).
+     * While the call app hands the big PTT to us, it takes this key from the
+     * radio too and reports it here instead (status as in Hytera's own client
+     * library: 1 down, 2 held long, 0 / 3 released). It is the SOS key.
+     */
+    private fun onTopKey(state: Int) {
+        PocPttHub.lastSeen = "Hytera top key $state"
+        if (PocPttHub.sosEnabled) PocPttHub.setSos(topKeyDown(state))
+    }
+
+    /**
+     * The knob in channel mode (pressed once on the PDC680), one click:
+     * the call app reports the radio's channel up / down keys here while it
+     * hands the keys to us. Up = next talkgroup.
+     */
+    private fun onChannelKey(up: Boolean) {
+        PocPttHub.lastSeen = "Hytera channel knob ${if (up) "up" else "down"}"
+        PocPttHub.knobStep(if (up) 1 else -1)
+    }
+
+    /**
      * One synchronous call: [build] writes the arguments after the interface
      * token. Returns the reply after its exception header, or null if the
      * remote side did not handle the code. The caller recycles nothing: the
@@ -446,6 +472,9 @@ class HyteraCallApi(private val context: Context) {
 
         /** The value of [PTT_STATUS]: 1 while the key is down; 0 and -1 (reset) are up. */
         fun pttStatusDown(value: Int): Boolean = value == 1
+
+        /** Top key status: 1 pressed, 2 still held after a long press; 0, 3 and others = released. */
+        fun topKeyDown(state: Int): Boolean = state == 1 || state == 2
 
         /** Status line once registered: who gets the big PTT. The Dart side translates the wording. */
         fun describe(registered: Boolean, owner: Int): String = when {

@@ -25,14 +25,23 @@
 
 ## What's new
 
+### 1.9.13 (2026-12-10)
+
+- Hytera PDC680: the key above the PTT switches the knob between volume
+  and talkgroups at any time; the key below the PTT keeps its camera.
+- Hytera PDC680: the knob in channel mode (pressed once) should change
+  the talkgroup, and the SOS key should keep working while the radio's
+  call app hands its keys to the app.
+- Hytera PDC680: the status LED should no longer stay red after
+  transmitting, and the green idle flash should show.
+
 ### 1.9.12 (2026-12-10)
 
-- Hytera PDC680: the big PTT key should now reach the app. The app
-  registers with the radio's call app the way it hands over the key, and
-  Settings > Keys and accessories shows whether the key goes to the app
-  or stays with the radio.
+- Hytera PDC680: the big PTT key and the microphone work (confirmed by
+  DK7TD). Settings > Keys and accessories shows whether the big PTT goes
+  to the app or stays with the radio.
 - Hytera PDC680: microphone test page, which tries every recording setup
-  and shows the level each one gets, to find what the radio needs.
+  and shows the level each one gets.
 
 ### 1.9.11 (2026-12-09)
 
@@ -41,16 +50,6 @@
 - Hytera PDC680: LED colours confirmed (1 red, 2 green, 3 orange).
 - Hytera PDC680: second attempt at the microphone (the radio's call app
   is told about each transmission).
-
-### 1.9.10 (2026-12-09)
-
-- Hytera PDC680: PoC audio mode for the microphone; the big PTT key
-  through the radio's call app does not work yet.
-- Names from real radios with umlauts show correctly (no more "H^ls").
-- Hytera PDC680: the knob switch beeps (1x volume, 2x talkgroup) instead
-  of speaking.
-- Hytera PDC680: the status LED is driven through the radio's DSP; the
-  LED test page finds its colour values.
 
 ## What it does
 

@@ -27,4 +27,21 @@ void main() {
     expect(find.text('This device has no DMR status LED for the app.'), findsOneWidget,
         reason: 'no PDC680 here, so the page says so instead of pretending');
   });
+
+  testWidgets('LED test offers green flashes of several lengths for the PDC680', (t) async {
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    await t.pumpWidget(ChangeNotifierProvider.value(
+      value: TerminalModel(Settings()),
+      child: MaterialApp(theme: buildTheme(Brightness.light), home: const LedTestPage()),
+    ));
+    expect(dmrFlashMs, containsAll([50, 400]), reason: "the app's own idle flash and the radio app's flash");
+    expect(dmrFlashMs.every((ms) => ms < dmrFlashPeriodMs), isTrue);
+    for (final ms in dmrFlashMs) {
+      expect(find.byKey(ValueKey('led-flash-$ms')), findsOneWidget);
+    }
+    expect(find.text('Green flash 100 ms every 2 s'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('led-flash-100')));
+    await t.pumpAndSettle();
+    expect(find.text('This device has no DMR status LED for the app.'), findsOneWidget);
+  });
 }

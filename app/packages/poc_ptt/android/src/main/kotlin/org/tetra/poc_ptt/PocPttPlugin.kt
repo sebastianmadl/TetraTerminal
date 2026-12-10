@@ -92,8 +92,11 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
                 PocPttHub.knobNextKey = call.argument<Int>("knobNextKey") ?: 0
                 PocPttHub.knobPrevKey = call.argument<Int>("knobPrevKey") ?: 0
                 val toggle = call.argument<Int>("knobToggleKey") ?: 0
-                if (toggle != PocPttHub.knobToggleKey) PocPttHub.knobVolume = false
+                val startVolume = call.argument<Boolean>("knobVolume") ?: false
+                // The knob keeps the mode the toggle key gave it, until the key or the start mode changes.
+                if (toggle != PocPttHub.knobToggleKey || startVolume != PocPttHub.knobStartVolume) PocPttHub.knobVolume = startVolume
                 PocPttHub.knobToggleKey = toggle
+                PocPttHub.knobStartVolume = startVolume
                 PocPttHub.sosKey = call.argument<Int>("sosKey") ?: 0
                 PocPttHub.sosEnabled = call.argument<Boolean>("sosEnabled") ?: true
                 val wantPocAudio = call.argument<Boolean>("pocAudio") ?: false
@@ -119,7 +122,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             // LED test page: one firmware pattern on or off by its id.
             "ledRaw" -> result.success(setLedRaw(call.argument<Int>("id") ?: 0, call.argument<Boolean>("on") ?: false))
             // LED test page: the PDC680's LED in one colour value (0 = off).
-            "ledColor" -> result.success(setLedColor(call.argument<Int>("color") ?: 0))
+            "ledColor" -> result.success(setLedColor(call.argument<Int>("color") ?: 0, call.argument<Int>("on") ?: 0, call.argument<Int>("off") ?: 0))
             "led" -> result.success(showLed(call.argument<String>("state") ?: "off", call.argument<Int>("on") ?: 0, call.argument<Int>("off") ?: 0))
             "beep" -> { beep(call.argument<Int>("count") ?: 1); result.success(null) }
             "pocAudio" -> result.success(setPocAudio(call.argument<String>("state") ?: "off"))
@@ -409,20 +412,35 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         return dreamLed
     }
 
-    /** [cmd] = colour, on ms, off ms, cycles (see [dreamLedCommand]); null switches the LED off. */
+    /**
+     * [cmd] = colour, on ms, off ms, cycles (see [dreamLedCommand]); null
+     * switches the LED off. A new pattern goes out only after the old one was
+     * switched off: sent on top of a running one, the DSP kept the old one
+     * (DK7TD 2026-12-10: red stayed after transmitting until its minute ran
+     * out, no green flash). The LED test page, which switches off first,
+     * changed colours fine.
+     */
     private fun setDreamLed(cmd: IntArray?): Boolean {
         ledHandler.removeCallbacks(dreamLedRefresh)
+        if (cmd != null && dreamLedCmd?.contentEquals(cmd) == true) {
+            scheduleDreamLedRefresh()
+            return true
+        }
+        val wasOn = dreamLedCmd != null
         dreamLedCmd = cmd
         if (cmd == null) return dreamLedTransact(TX_LED_TURN_OFF) {}
+        if (wasOn) dreamLedTransact(TX_LED_TURN_OFF) {}
         val ok = sendDreamLed(cmd)
         scheduleDreamLedRefresh()
         return ok
     }
 
-    // The DSP repeats a pattern a given number of times; sending it again
-    // before that runs out keeps it going for as long as the state lasts.
+    // A steady pattern is one long cycle; sending it again before that runs
+    // out keeps it lit for as long as the state lasts. Blinking runs without
+    // end (cycle 0) and needs no refresh, so it keeps going while the CPU sleeps.
     private fun scheduleDreamLedRefresh() {
-        if (dreamLedCmd != null) ledHandler.postDelayed(dreamLedRefresh, DREAM_LED_REFRESH_MS)
+        val cmd = dreamLedCmd ?: return
+        if (cmd[3] != DREAM_LED_ENDLESS) ledHandler.postDelayed(dreamLedRefresh, DREAM_LED_REFRESH_MS)
     }
 
     private fun sendDreamLed(cmd: IntArray): Boolean = dreamLedTransact(TX_LED_NOTIFY) {
@@ -448,11 +466,19 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         }
     }
 
-    /** LED test page: the DMR radio's LED steady in colour [color], 0 = off. */
-    private fun setLedColor(color: Int): Boolean {
+    /**
+     * LED test page: the DMR radio's LED in colour [color] (0 = off), steady,
+     * or blinking [on] / [off] ms without end when both are above 0. The
+     * times go out as they are, to find what the DSP shows.
+     */
+    private fun setLedColor(color: Int, on: Int, off: Int): Boolean {
         showLed("off", 0, 0)
         if (dreamLedBinder() == null) return false
-        return setDreamLed(if (color > 0) intArrayOf(color, DREAM_LED_STEADY_MS, 0, 1) else null)
+        return setDreamLed(when {
+            color <= 0 -> null
+            on > 0 && off > 0 -> intArrayOf(color, on, off, DREAM_LED_ENDLESS)
+            else -> intArrayOf(color, DREAM_LED_STEADY_MS, 0, 1)
+        })
     }
 
     // ── Microphone of a plugged accessory (Hytera PoC radios) ────────────────
@@ -740,15 +766,19 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
          * The DSP command for an LED state on a Hytera DMR radio: colour,
          * on ms, off ms, number of cycles; null = off. Colour values seen on
          * DK7TD's PDC680 with the LED test page: 1 red, 2 green, 3 orange,
-         * 4 to 7 dark. Steady = one long cycle; blinking = enough cycles to last
-         * past the next refresh, so the DSP keeps the rhythm with the screen
-         * locked.
+         * 4 to 7 dark. Steady = one cycle of 60 s (the longest time the
+         * system passes on; seen lasting about a minute), refreshed.
+         * Blinking = cycle 0, which repeats until the next command: Hytera's
+         * call app (LedManager.turnOnCycleLed) and the system's vibrator
+         * (repeating patterns) send 0 for that. The 120-cycle blink of 1.9.10
+         * to 1.9.12 never showed (DK7TD). Flashes last at least
+         * [DREAM_LED_MIN_ON_MS] (unverified that shorter ones show).
          */
         fun dreamLedCommand(state: String, on: Int, off: Int): IntArray? {
             val color = when (state) { "tx" -> 1; "rx" -> 2; "notice" -> 3; else -> return null }
             if (on <= 0 || off <= 0) return intArrayOf(color, DREAM_LED_STEADY_MS, 0, 1)
-            val cycles = ((DREAM_LED_COVER_MS + on + off - 1) / (on + off)).coerceIn(1, 250)
-            return intArrayOf(color, on, off, cycles)
+            val lit = maxOf(on, DREAM_LED_MIN_ON_MS)
+            return intArrayOf(color, lit, maxOf(off - (lit - on), DREAM_LED_MIN_ON_MS), DREAM_LED_ENDLESS)
         }
 
         private const val BEEP_MS = 150
@@ -760,7 +790,8 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         private const val TX_LED_TURN_OFF = 4
         private const val DREAM_LED_STEADY_MS = 60000
         private const val DREAM_LED_REFRESH_MS = 45000L
-        private const val DREAM_LED_COVER_MS = 120000
+        private const val DREAM_LED_ENDLESS = 0
+        private const val DREAM_LED_MIN_ON_MS = 100
 
         // LED modes of the vendor settings manager.
         private const val LED_POC_CALL_HOLD = 18

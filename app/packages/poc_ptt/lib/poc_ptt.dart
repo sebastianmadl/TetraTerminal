@@ -124,8 +124,9 @@ class PocPtt {
   /// [knobPrevKey]: key codes of a rotary knob (0 = none), reported as [PocPttKnob].
   /// [sosKey]: key code of the SOS key, reported as [PocPttSos]; 0 = the
   /// firmware's own SOS key on radios that have one. [sosEnabled] false = no SOS key.
-  /// [knobToggleKey]: key that switches the knob to volume and back (0 = none),
-  /// reported as [PocPttKnobMode]. [hyteraCallApi]: register with the call
+  /// [knobToggleKey]: key that switches the knob between volume and
+  /// talkgroups (0 = none), reported as [PocPttKnobMode]; [knobVolume]: the
+  /// knob starts as the volume knob (kept until the key or this changes). [hyteraCallApi]: register with the call
   /// app of Hytera "dream" radios (PDC680), which then hands over its big PTT
   /// key (reported as [PocPttPress] with source 'hytera'). [pocAudio]: set the
   /// Hytera "poc_status" audio mode for the microphone on any model.
@@ -138,6 +139,7 @@ class PocPtt {
     int sosKey = 0,
     bool sosEnabled = true,
     int knobToggleKey = 0,
+    bool knobVolume = false,
     bool hyteraCallApi = false,
     bool pocAudio = false,
   }) async {
@@ -152,6 +154,7 @@ class PocPtt {
       'sosKey': sosKey,
       'sosEnabled': sosEnabled,
       'knobToggleKey': knobToggleKey,
+      'knobVolume': knobVolume,
       'hyteraCallApi': hyteraCallApi,
       'pocAudio': pocAudio,
     });
@@ -210,12 +213,13 @@ class PocPtt {
     }
   }
 
-  /// LED test page: the LED of a Hytera DMR radio (PDC680) steady in one of
-  /// the colour values its DSP knows, 0 = off. False on other devices.
-  static Future<bool> ledColor(int color) async {
+  /// LED test page: the LED of a Hytera DMR radio (PDC680) in one of the
+  /// colour values its DSP knows, 0 = off: steady, or blinking [on] / [off]
+  /// ms without end when both are above 0. False on other devices.
+  static Future<bool> ledColor(int color, {int on = 0, int off = 0}) async {
     if (!supported) return false;
     try {
-      return await _m.invokeMethod<bool>('ledColor', {'color': color}) ?? false;
+      return await _m.invokeMethod<bool>('ledColor', {'color': color, 'on': on, 'off': off}) ?? false;
     } on PlatformException {
       return false;
     }

@@ -95,6 +95,21 @@ void main() {
     expect(find.byKey(const ValueKey('mic-test')), findsNothing);
   });
 
+  testWidgets('PDC680: the knob row names the key above the PTT, the beep choice shows without switching to groups', (t) async {
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    final s = Settings()
+      ..pocPttEnabled = true
+      ..setPocProfile(PocProfile.hyteraPdc680.id);
+    await t.pumpWidget(ChangeNotifierProvider.value(
+      value: TerminalModel(s),
+      child: MaterialApp(theme: buildTheme(Brightness.light), home: const HardwareSettings()),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('Otherwise the knob starts on volume. The key above the PTT switches between volume and talkgroups at any time'), findsOneWidget);
+    expect(find.textContaining('below the PTT'), findsNothing, reason: 'the camera key is no longer used');
+    expect(find.text('Beep instead of speech'), findsOneWidget, reason: 'the key switches the knob even while it starts on volume');
+  });
+
   testWidgets('Run all records every try in turn, lists the results and holds the PTT meanwhile', (t) async {
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
     final m = TerminalModel(Settings());
