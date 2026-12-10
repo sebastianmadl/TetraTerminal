@@ -7,13 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioRecord
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Parcel
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.KeyEvent
@@ -121,6 +124,17 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
             "beep" -> { beep(call.argument<Int>("count") ?: 1); result.success(null) }
             "pocAudio" -> result.success(setPocAudio(call.argument<String>("state") ?: "off"))
             "micInfo" -> result.success(micInfo())
+            // Big PTT of Hytera DMR radios (PDC680): the call app's state for the settings screen.
+            "hyteraState" -> result.success(hytera?.let { mapOf("status" to it.status, "keyOwner" to it.keyOwner) })
+            // Microphone test page: one recording with the given source and mode, level and route back.
+            "micTest" -> micTest(
+                call.argument<Int>("source") ?: 1,
+                call.argument<Int>("mode") ?: AudioManager.MODE_NORMAL,
+                call.argument<Boolean>("voip") ?: false,
+                call.argument<Boolean>("path0") ?: false,
+                call.argument<Int>("millis") ?: 1500,
+                result,
+            )
             "openKeyServiceSettings" -> {
                 context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 result.success(null)
@@ -453,8 +467,11 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
      * where nothing is set.
      */
     private fun setPocAudio(state: String): Boolean {
-        // PDC680: the call app must know the PoC call, or the audio path stays with the DMR side.
-        hytera?.setInCall(state == "half" || state == "duplex")
+        // PDC680: the call app is told about the PoC call (its effect on the microphone is not known yet).
+        hytera?.let {
+            it.setInCall(state == "half" || state == "duplex")
+            if (state == "half" || state == "duplex") recordingSnapshotLater()
+        }
         if (!forcePocAudio && !hasPocStatus(Build.MODEL)) return false
         val want = when (state) { "half" -> "halfduplex"; "duplex" -> "duplex"; else -> "off" }
         if (want == pocAudio) return true
@@ -477,7 +494,124 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         }
         val poc = if (forcePocAudio || hasPocStatus(Build.MODEL)) "PoC audio mode: $pocAudio" else "no PoC audio mode"
         val call = hytera?.let { ", Hytera call app: ${it.status}" } ?: ""
-        return "${Build.MODEL}: ${inputs.ifEmpty { "no inputs" }} ($poc$call)"
+        val line = "${Build.MODEL}: ${inputs.ifEmpty { "no inputs" }} ($poc$call)"
+        if (hytera == null) return line
+        // Hytera DMR radios: what decides about the microphone there, as far as an app can see it.
+        val dream = dreamAudioInfo(
+            recordEnable = systemProperty("persist.sys.dream.record_enable"),
+            callType = systemProperty("sys.drm.prop.current.call.type"),
+            setModePoc = systemProperty("sys.dream.setmode.poc"),
+        )
+        return listOfNotNull(line, dream, lastTxRecording?.let { "last TX: $it" }).joinToString("\n")
+    }
+
+    /** A system property by reflection; "" where it is not set or cannot be read. */
+    private fun systemProperty(key: String): String = try {
+        Class.forName("android.os.SystemProperties").getMethod("get", String::class.java, String::class.java)
+            .invoke(null, key, "") as? String ?: ""
+    } catch (e: Throwable) {
+        ""
+    }
+
+    // ── Microphone diagnosis (Hytera DMR radios) ─────────────────────────────
+
+    private val micHandler = Handler(Looper.getMainLooper())
+
+    /** What Android said about this app's recording shortly after the last transmission started. */
+    @Volatile private var lastTxRecording: String? = null
+
+    /** Half a second after the microphone was asked for: is the recording running, where, silenced? */
+    private val takeSnapshot = Runnable { lastTxRecording = recordingSnapshot() }
+
+    private fun recordingSnapshotLater() {
+        micHandler.removeCallbacks(takeSnapshot)
+        micHandler.postDelayed(takeSnapshot, SNAPSHOT_DELAY_MS)
+    }
+
+    private fun recordingSnapshot(): String {
+        if (Build.VERSION.SDK_INT < 24) return "unknown (Android too old)"
+        val configs = try {
+            (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).activeRecordingConfigurations
+        } catch (e: Throwable) {
+            return "unknown (${e.javaClass.simpleName})"
+        }
+        if (configs.isEmpty()) return "no recording running"
+        return configs.joinToString("; ") { c ->
+            val silenced = if (Build.VERSION.SDK_INT >= 29) c.isClientSilenced else null
+            recordingLine(c.clientAudioSource, c.audioDevice?.let { inputName(it.type) }, silenced)
+        }
+    }
+
+    /**
+     * Microphone test page: records [millis] ms from [source] with the audio
+     * mode [mode], optionally while the call app is told about a PoC call
+     * ([voip]) or after "nb_set_audio_path=0" ([path0], the value the system
+     * itself sets at the end of every call; 1 is never sent). Runs on its own
+     * thread and puts everything back afterwards. Result: ok, error, peak and
+     * level in percent of full scale, device, silenced.
+     */
+    private fun micTest(source: Int, mode: Int, voip: Boolean, path0: Boolean, millis: Int, result: MethodChannel.Result) {
+        Thread {
+            val out = HashMap<String, Any?>()
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val oldMode = am.mode
+            var rec: AudioRecord? = null
+            val callApp = hytera
+            try {
+                if (mode != oldMode) am.mode = mode
+                if (path0) am.setParameters("nb_set_audio_path=0")
+                if (voip) {
+                    if (callApp == null) throw IllegalStateException("no Hytera call app")
+                    callApp.setInCall(true)
+                    Thread.sleep(VOIP_SETTLE_MS)
+                }
+                val rate = 16000
+                val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                val r = AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, rate))
+                rec = r
+                if (r.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("recorder not initialized")
+                r.startRecording()
+                if (r.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IllegalStateException("recording did not start")
+                val buf = ShortArray(rate / 10)
+                var peak = 0
+                var sumSq = 0.0
+                var count = 0L
+                var device: String? = null
+                var silenced: Boolean? = null
+                val end = SystemClock.elapsedRealtime() + millis
+                while (SystemClock.elapsedRealtime() < end) {
+                    val n = r.read(buf, 0, buf.size)
+                    if (n < 0) throw IllegalStateException("read error $n")
+                    for (i in 0 until n) {
+                        val v = buf[i].toInt()
+                        val a = if (v < 0) -v else v
+                        if (a > peak) peak = a
+                        sumSq += v.toDouble() * v
+                    }
+                    count += n
+                    if (Build.VERSION.SDK_INT >= 24) {
+                        if (device == null) device = r.routedDevice?.let { inputName(it.type) }
+                        if (silenced == null && Build.VERSION.SDK_INT >= 29) {
+                            silenced = am.activeRecordingConfigurations.firstOrNull { it.clientAudioSessionId == r.audioSessionId }?.isClientSilenced
+                        }
+                    }
+                }
+                out["ok"] = true
+                out["peak"] = percentOfFullScale(peak.toDouble())
+                out["level"] = percentOfFullScale(if (count > 0) Math.sqrt(sumSq / count) else 0.0)
+                out["device"] = device
+                out["silenced"] = silenced
+            } catch (e: Throwable) {
+                out["ok"] = false
+                out["error"] = listOfNotNull(e.javaClass.simpleName, e.message).joinToString(": ")
+            } finally {
+                runCatching { rec?.stop() }
+                runCatching { rec?.release() }
+                if (voip) callApp?.setInCall(false)
+                runCatching { if (am.mode != oldMode) am.mode = oldMode }
+            }
+            micHandler.post { result.success(out) }
+        }.start()
     }
 
     private fun inputName(type: Int): String = when (type) {
@@ -557,6 +691,32 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
     companion object {
         const val ACTION_DOWN = "org.tetra.terminal.ptt.DOWN"
         const val ACTION_UP = "org.tetra.terminal.ptt.UP"
+
+        private const val SNAPSHOT_DELAY_MS = 600L
+        private const val VOIP_SETTLE_MS = 300L
+
+        /** A sample value (0..32767) in percent of full scale, rounded. */
+        fun percentOfFullScale(v: Double): Int = Math.round(v * 100.0 / 32767.0).toInt().coerceIn(0, 100)
+
+        /** One active recording for the microphone line, e.g. "source 1, built-in, silenced". */
+        fun recordingLine(source: Int, device: String?, silenced: Boolean?): String =
+            listOfNotNull("source $source", device, when (silenced) { true -> "silenced"; false -> "not silenced"; null -> null })
+                .joinToString(", ")
+
+        /**
+         * The Hytera DMR system values that bear on the microphone. A recording
+         * block by device policy (persist.sys.dream.record_enable = false) goes
+         * first: then no app can record at all. Null when none can be read.
+         */
+        fun dreamAudioInfo(recordEnable: String, callType: String, setModePoc: String): String? {
+            if (recordEnable.isEmpty() && callType.isEmpty() && setModePoc.isEmpty()) return null
+            val parts = mutableListOf<String>()
+            if (recordEnable == "false") parts += "recording blocked by device policy"
+            else if (recordEnable.isNotEmpty()) parts += "recording allowed"
+            parts += "call type ${callType.ifEmpty { "?" }}"
+            parts += "PoC mode ${setModePoc.ifEmpty { "?" }}"
+            return parts.joinToString(", ")
+        }
 
         /** Radios whose firmware reports every hardware key as a broadcast (Hytera P60 and relatives). */
         val KEY_BROADCASTS = setOf(

@@ -20,23 +20,32 @@ import android.provider.Settings
  * The third-party call interface of Hytera's "dream" radios (PDC680 and
  * relatives), as the radio's own call app (package `com.dream.call`) offers
  * it to PoC apps. The big PTT key belongs to that app; it hands the key to a
- * registered PoC app only, and only when the radio's settings say so
- * (Radio app > Settings > Basic settings > Priority: on, "Third party first").
+ * PoC app only while that app counts as a *running* third party and is
+ * *registered*, and only when the radio's settings allow it (Radio app >
+ * Settings > Basic settings: "Priority" on and "Third party first").
  *
- * What the call app expects, read from its code:
- *  - bind its service by action [ACTION_SERVICE] (an IDrmCallManagerService);
- *  - fetch the PoC API with getPocCallApiEx and register a listener with
- *    addDreamCallSrvListener (marks the app as a running third party);
- *  - tell it the PoC app is registered (IDrmCallSrvApi.setRegisterStatus),
- *    so this app becomes the one that gets the key;
- *  - answer its ping broadcast with a pong, or it drops the app again.
- * The PTT then arrives as IPocCallSrvListener.onPtt and, at the same time, as
- * the system setting [PTT_STATUS] (1 = down). Both feed [PocPttHub.setPressed],
- * which drops the duplicate.
+ * What the call app does, read from its code (version 2.5.05 on DK7TD's PDC680):
+ *  - addDreamCallSrvListener(listener, type, package) marks the caller as a
+ *    running third party only for type [LISTENER_TYPE_THIRD_PARTY] (1). With
+ *    any other type the listener is kept, but the key is never taken from the
+ *    radio (1.9.10 and 1.9.11 sent 0, which is why the big PTT did nothing);
+ *  - setRegisterStatus(true) makes the app the registered one; the call app
+ *    then works out who owns the key (0 = the PoC app, 5 = the radio) and,
+ *    for 0, takes the PTT from the radio's DSP for us. It reports that value
+ *    as IPocCallSrvListener.onRssiChanged and in the system setting
+ *    [KEY_OWNER_SETTING];
+ *  - after a first "pong" broadcast it pings every 8 s and drops an app that
+ *    misses one answer. setCallLibVersionInfo with a version above 0 stops
+ *    that check, so this app sends no pong of its own and still answers pings;
+ *  - the PTT then arrives as IPocCallSrvListener.onPtt and, at the same time,
+ *    as the system setting [PTT_STATUS] (1 = down). Both feed
+ *    [PocPttHub.setPressed], which drops the duplicate.
+ * The call app keys every third party under the same empty name, so another
+ * PoC app can unregister us: a check every [HEALTH_CHECK_MS] registers again.
  *
  * Binder transaction codes and parcel layouts are taken from the call app's
- * generated AIDL classes (version 2.5.05 on DK7TD's PDC680); nothing here is
- * public API. Everything fails quietly where the call app is missing.
+ * generated AIDL classes; nothing here is public API. Everything fails
+ * quietly where the call app is missing.
  */
 class HyteraCallApi(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
@@ -46,13 +55,25 @@ class HyteraCallApi(private val context: Context) {
     private var manager: IBinder? = null
     private var pocApi: IBinder? = null
     private var callApi: IBinder? = null
-    private var registered = false
+    @Volatile private var registered = false
     private var pingReceiver: BroadcastReceiver? = null
     private var pttObserver: ContentObserver? = null
+    private var ownerObserver: ContentObserver? = null
+    private var rebindDelayMs = REBIND_FIRST_MS
 
-    /** Short state for the settings screen ("Last key seen"). */
+    /** Short state for the settings screen and the microphone line. */
     @Volatile var status: String = "off"
         private set
+
+    /**
+     * Who the call app gives the big PTT to, as it last reported it:
+     * [OWNER_APP] (0), [OWNER_RADIO] (5) or another value; -1 = not known yet.
+     */
+    @Volatile var keyOwner: Int = -1
+        private set
+
+    /** The big PTT is held down as far as the call app told us. */
+    @Volatile private var hyteraDown = false
 
     /** The PoC listener the call app calls back (IPocCallSrvListener). */
     private val listener = object : Binder() {
@@ -64,11 +85,8 @@ class HyteraCallApi(private val context: Context) {
             if (code !in 1..7) return super.onTransact(code, data, reply, flags)
             runCatching { data.enforceInterface(LISTENER) }
             when (code) {
-                L_ON_PTT -> {
-                    val down = data.readInt() != 0
-                    PocPttHub.lastSeen = "Hytera PTT ${if (down) "down" else "up"}"
-                    PocPttHub.setPressed(down, "hytera")
-                }
+                L_ON_RSSI -> onKeyOwner(data.readInt())
+                L_ON_PTT -> onPtt(data.readInt() != 0, "Hytera PTT")
                 L_ON_TOP_BUTTON -> PocPttHub.lastSeen = "Hytera top key ${data.readInt()}"
                 L_ON_CHANNEL_BUTTON -> PocPttHub.lastSeen = "Hytera channel key ${data.readInt()}"
                 L_ON_EXTRA_TOP_BUTTON -> PocPttHub.lastSeen = "Hytera extra top key ${data.readInt()} ${data.readInt()}"
@@ -81,16 +99,30 @@ class HyteraCallApi(private val context: Context) {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             manager = service
+            rebindDelayMs = REBIND_FIRST_MS
             worker?.post { register() }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            manager = null
-            pocApi = null
-            callApi = null
-            registered = false
-            status = "call app gone"
-            PocPttHub.releaseIfPressed("hytera")
+            lost("call app gone")
+        }
+
+        /** The call app's package was replaced or stopped for good: bind again later. */
+        override fun onBindingDied(name: ComponentName?) {
+            lost("call app gone")
+            rebindLater()
+        }
+
+        override fun onNullBinding(name: ComponentName?) {
+            lost("call app refused")
+            rebindLater()
+        }
+    }
+
+    private val healthCheck = object : Runnable {
+        override fun run() {
+            check()
+            worker?.postDelayed(this, HEALTH_CHECK_MS)
         }
     }
 
@@ -100,23 +132,19 @@ class HyteraCallApi(private val context: Context) {
         val t = HandlerThread("hytera-call-api").also { it.start() }
         thread = t
         worker = Handler(t.looper)
-        val intent = Intent(ACTION_SERVICE).setPackage(CALL_PACKAGE)
-        bound = try {
-            context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
-        } catch (e: Throwable) {
-            false
-        }
-        if (!bound) {
+        if (!bind()) {
             status = "no Hytera call app"
-            runCatching { context.unbindService(connection) }
             t.quitSafely()
             thread = null
             worker = null
             return
         }
+        bound = true
         status = "connecting"
         listenForPing()
         observePttStatus()
+        observeKeyOwner()
+        worker?.postDelayed(healthCheck, HEALTH_CHECK_MS)
     }
 
     /** Unregisters and lets the call app have its key back. */
@@ -127,11 +155,14 @@ class HyteraCallApi(private val context: Context) {
         pingReceiver = null
         pttObserver?.let { runCatching { context.contentResolver.unregisterContentObserver(it) } }
         pttObserver = null
+        ownerObserver?.let { runCatching { context.contentResolver.unregisterContentObserver(it) } }
+        ownerObserver = null
         val w = worker
         val t = thread
         val poc = pocApi
         val call = callApi
         val wasInCall = inCall
+        w?.removeCallbacksAndMessages(null)
         w?.post {
             if (call != null && wasInCall) runCatching { transact(call, CALL_API, A_SET_VOIP_STATE) { it.writeInt(0); it.writeInt(0) } }
             if (call != null) runCatching { transact(call, CALL_API, A_SET_REGISTER_STATUS) { it.writeInt(0) } }
@@ -144,26 +175,67 @@ class HyteraCallApi(private val context: Context) {
         callApi = null
         registered = false
         inCall = false
+        keyOwner = -1
+        if (hyteraDown) {
+            hyteraDown = false
+            PocPttHub.releaseIfPressed("hytera")
+        }
         thread = null
         worker = null
         status = "off"
     }
 
-    private var inCall = false
+    @Volatile private var inCall = false
 
     /**
      * Tells the call app that this app's PoC call runs or ended
-     * (IDrmCallSrvApi.setVoipState(inCall, highPriority)). The call app then
-     * reports a wideband call to the radio part (sendWBCallStatus) and sets
-     * sys.drm.prop.current.call.type to "poc", which the PDC680's audio
-     * service reads when it picks the audio path; without it the
-     * microphone may stay with the DMR side (DK7TD: no audio out). Unverified.
+     * (IDrmCallSrvApi.setVoipState(inCall, highPriority), always with low
+     * priority: high priority would also raise the radio's emergency state).
+     * The call app then reports a wideband call to the radio part and sets
+     * sys.drm.prop.current.call.type to "poc". Whether the PDC680's
+     * microphone needs it is not known yet (see the microphone test page).
+     * A state set before the call app is connected is sent once it is.
      */
     fun setInCall(on: Boolean) {
         if (on == inCall) return
         inCall = on
         val call = callApi ?: return
         worker?.post { runCatching { transact(call, CALL_API, A_SET_VOIP_STATE) { it.writeInt(if (on) 1 else 0); it.writeInt(0) } } }
+    }
+
+    private fun bind(): Boolean {
+        val intent = Intent(ACTION_SERVICE).setPackage(CALL_PACKAGE)
+        val ok = try {
+            context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        } catch (e: Throwable) {
+            false
+        }
+        if (!ok) runCatching { context.unbindService(connection) }
+        return ok
+    }
+
+    private fun lost(why: String) {
+        manager = null
+        pocApi = null
+        callApi = null
+        registered = false
+        keyOwner = -1
+        status = why
+        if (hyteraDown) {
+            hyteraDown = false
+            PocPttHub.releaseIfPressed("hytera")
+        }
+    }
+
+    /** Binds again after 3 s, 6 s, ... up to a minute (as Hytera's own client library does). */
+    private fun rebindLater() {
+        val w = worker ?: return
+        runCatching { context.unbindService(connection) }
+        val delay = rebindDelayMs
+        rebindDelayMs = (rebindDelayMs + REBIND_FIRST_MS).coerceAtMost(REBIND_MAX_MS)
+        w.postDelayed({
+            if (bound && manager == null && !bind()) rebindLater()
+        }, delay)
     }
 
     /** Runs on the worker thread: fetches both APIs and registers this app. */
@@ -178,18 +250,70 @@ class HyteraCallApi(private val context: Context) {
                 status = "call app has no PoC interface"
                 return
             }
-            transact(poc, POC_API, P_ADD_DREAM_LISTENER) {
+            val added = transact(poc, POC_API, P_ADD_DREAM_LISTENER) {
                 it.writeStrongBinder(listener)
-                it.writeInt(0)
+                it.writeInt(LISTENER_TYPE_THIRD_PARTY)
                 it.writeString(context.packageName)
+            }?.readInt() ?: 0
+            if (added == 0) {
+                registered = false
+                status = "listener refused"
+                return
             }
-            if (call != null) transact(call, CALL_API, A_SET_REGISTER_STATUS) { it.writeInt(1) }
+            // Stops the call app's ping check (version > 0): no app can drop us by a missed pong.
+            runCatching {
+                transact(poc, POC_API, P_SET_LIB_VERSION) {
+                    it.writeInt(LIB_VERSION)
+                    it.writeString(context.packageName)
+                }
+            }
+            if (call != null) {
+                transact(call, CALL_API, A_SET_REGISTER_STATUS) { it.writeInt(1) }
+                if (inCall) transact(call, CALL_API, A_SET_VOIP_STATE) { it.writeInt(1); it.writeInt(0) }
+            }
             registered = true
-            status = "registered"
-            PocPttHub.lastSeen = "Hytera call app: registered"
+            readKeyOwnerSetting()
+            status = describe(true, keyOwner)
+            PocPttHub.lastSeen = "Hytera call app: $status"
         } catch (e: Throwable) {
+            registered = false
             status = "register failed: ${e.javaClass.simpleName}"
         }
+    }
+
+    /**
+     * Runs on the worker thread every [HEALTH_CHECK_MS]: registers again when
+     * the call app forgot us (another PoC app unregistered, the call app
+     * restarted, a ping went unanswered).
+     */
+    private fun check() {
+        if (!bound || manager == null) return
+        val call = callApi
+        if (pocApi == null || call == null || !registered) {
+            register()
+            return
+        }
+        val still = try {
+            (transact(call, CALL_API, A_GET_REGISTER_STATUS) {}?.readInt() ?: 1) != 0
+        } catch (e: Throwable) {
+            false
+        }
+        if (!still) register()
+    }
+
+    /** The call app's verdict on the big PTT: [OWNER_APP] or [OWNER_RADIO]. */
+    private fun onKeyOwner(value: Int) {
+        val wasApp = keyOwner == OWNER_APP
+        keyOwner = value
+        if (registered) status = describe(true, value)
+        // The radio took the key back while we were sending with it: let go.
+        if (wasApp && value != OWNER_APP && hyteraDown) onPtt(false, "Hytera key back to the radio")
+    }
+
+    private fun onPtt(down: Boolean, what: String) {
+        hyteraDown = down
+        PocPttHub.lastSeen = "$what ${if (down) "down" else "up"}"
+        PocPttHub.setPressed(down, "hytera")
     }
 
     /**
@@ -212,7 +336,7 @@ class HyteraCallApi(private val context: Context) {
         }
     }
 
-    /** The call app pings now and then; without an answer it drops the app. */
+    /** A ping check started by anyone else's pong still wants an answer from every PoC app. */
     private fun listenForPing() {
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
@@ -238,8 +362,7 @@ class HyteraCallApi(private val context: Context) {
                 } catch (e: Throwable) {
                     return
                 }
-                PocPttHub.lastSeen = "Hytera ptt_status $v"
-                PocPttHub.setPressed(pttStatusDown(v), "hytera")
+                onPtt(pttStatusDown(v), "Hytera ptt_status $v:")
             }
         }
         try {
@@ -250,6 +373,30 @@ class HyteraCallApi(private val context: Context) {
         }
     }
 
+    /** Second path for the key owner: the call app writes it into a system setting as well. */
+    private fun observeKeyOwner() {
+        val o = object : ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) {
+                readKeyOwnerSetting()
+            }
+        }
+        try {
+            context.contentResolver.registerContentObserver(Settings.System.getUriFor(KEY_OWNER_SETTING), false, o)
+            ownerObserver = o
+        } catch (e: Throwable) {
+            ownerObserver = null
+        }
+    }
+
+    private fun readKeyOwnerSetting() {
+        val v = try {
+            Settings.System.getInt(context.contentResolver, KEY_OWNER_SETTING, -1)
+        } catch (e: Throwable) {
+            -1
+        }
+        if (v >= 0) onKeyOwner(v)
+    }
+
     companion object {
         const val CALL_PACKAGE = "com.dream.call"
         const val ACTION_SERVICE = "com.dream.service.3RD_PARTY_CALL_MANAGER_SERVICE"
@@ -258,6 +405,8 @@ class HyteraCallApi(private val context: Context) {
         /** Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND (hidden), as the call app sends its ping. */
         const val FLAG_INCLUDE_BACKGROUND = 0x01000000
         const val PTT_STATUS = "ptt_status"
+        /** Where the call app writes who owns the big PTT (its own spelling). */
+        const val KEY_OWNER_SETTING = "DRM_CALL_SEVICE_onNBRssiChange"
 
         const val MANAGER = "com.dream.call.service.IDrmCallManagerService"
         const val POC_API = "com.dream.callapi.IPocCallSrvApiEx"
@@ -267,19 +416,43 @@ class HyteraCallApi(private val context: Context) {
         // IDrmCallManagerService
         const val M_GET_DREAM_CALL_API = 3
         const val M_GET_POC_CALL_API_EX = 6
-        // IPocCallSrvApiEx
+        // IPocCallSrvApiEx: addDreamCallSrvListener(listener, type, package) -> bool,
+        // removeDreamCallSrvListener(listener), setCallLibVersionInfo(version, name)
         const val P_ADD_DREAM_LISTENER = 4
         const val P_REMOVE_LISTENER = 5
-        // IDrmCallSrvApi: setVoipState(inCall, highPriority), setRegisterStatus(registered)
+        const val P_SET_LIB_VERSION = 6
+        /** Listener type that marks the caller as a running third-party app. */
+        const val LISTENER_TYPE_THIRD_PARTY = 1
+        /** Any version above 0 stops the call app's ping check. */
+        const val LIB_VERSION = 1
+        // IDrmCallSrvApi: setVoipState(inCall, highPriority), setRegisterStatus(registered), getRegisterStatus()
         const val A_SET_VOIP_STATE = 44
         const val A_SET_REGISTER_STATUS = 49
+        const val A_GET_REGISTER_STATUS = 50
         // IPocCallSrvListener
+        const val L_ON_RSSI = 1
         const val L_ON_PTT = 4
         const val L_ON_TOP_BUTTON = 5
         const val L_ON_CHANNEL_BUTTON = 6
         const val L_ON_EXTRA_TOP_BUTTON = 7
 
+        /** Key owner values the call app reports. */
+        const val OWNER_APP = 0
+        const val OWNER_RADIO = 5
+
+        const val HEALTH_CHECK_MS = 30_000L
+        const val REBIND_FIRST_MS = 3_000L
+        const val REBIND_MAX_MS = 60_000L
+
         /** The value of [PTT_STATUS]: 1 while the key is down; 0 and -1 (reset) are up. */
         fun pttStatusDown(value: Int): Boolean = value == 1
+
+        /** Status line once registered: who gets the big PTT. The Dart side translates the wording. */
+        fun describe(registered: Boolean, owner: Int): String = when {
+            !registered -> "not registered"
+            owner == OWNER_APP -> "registered, big PTT: app"
+            owner < 0 -> "registered, big PTT: unknown"
+            else -> "registered, big PTT: radio"
+        }
     }
 }

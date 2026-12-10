@@ -25,6 +25,15 @@
 
 ## What's new
 
+### 1.9.12 (2026-12-10)
+
+- Hytera PDC680: the big PTT key should now reach the app. The app
+  registers with the radio's call app the way it hands over the key, and
+  Settings > Keys and accessories shows whether the key goes to the app
+  or stays with the radio.
+- Hytera PDC680: microphone test page, which tries every recording setup
+  and shows the level each one gets, to find what the radio needs.
+
 ### 1.9.11 (2026-12-09)
 
 - Hytera PDC680: the knob switch beeps are longer and further apart, so
@@ -42,12 +51,6 @@
   of speaking.
 - Hytera PDC680: the status LED is driven through the radio's DSP; the
   LED test page finds its colour values.
-
-### 1.9.9 (2026-12-09)
-
-- Hytera PDC680: with the knob on talkgroups, the key below the PTT
-  switches the knob to volume and back, with a spoken "Volume" /
-  "Talkgroup".
 
 ## What it does
 

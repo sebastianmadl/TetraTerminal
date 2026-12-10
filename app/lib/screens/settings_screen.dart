@@ -20,6 +20,7 @@ import '../ui/l10n.dart';
 import '../ui/level_meter.dart';
 import '../ui/theme.dart';
 import 'home_screen.dart';
+import 'mic_test_page.dart';
 import 'profile_sheet.dart';
 import 'update_ui.dart';
 
@@ -712,7 +713,7 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                   subtitle: s.pocCustom
                       ? 'Set the keys below'
                       : (PocProfile.byId(s.pocProfile)?.callApi ?? false)
-                          ? 'Big PTT: in the Radio app set Settings > Basic settings > Priority to "Third party first"'
+                          ? bigPttSetupHint
                           : 'PTT key, knob and LED are set',
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(tr(PocProfile.nameOf(s.pocProfile)), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -726,6 +727,23 @@ class _HardwareSettingsState extends State<HardwareSettings> {
                     if (id != null && mounted) set(() => s.setPocProfile(id));
                   },
                 ),
+                if (!s.pocCustom && (PocProfile.byId(s.pocProfile)?.callApi ?? false)) ...[
+                  FutureBuilder<HyteraState?>(
+                    future: PocPtt.hyteraState(),
+                    builder: (context, snap) => Tile(
+                      key: const ValueKey('big-ptt'),
+                      title: 'Big PTT',
+                      subtitle: bigPttText(snap.data, waiting: snap.connectionState != ConnectionState.done),
+                      onTap: () => setState(() {}),
+                    ),
+                  ),
+                  Tile(
+                    key: const ValueKey('mic-test'),
+                    title: 'Microphone test',
+                    subtitle: 'Tries every recording setup and shows the level each one gets',
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MicTestPage())),
+                  ),
+                ],
                 if (PocProfile.byId(s.pocProfile)?.knobIsVolume ?? false)
                   SwitchRow(
                     title: 'Knob changes talkgroups',
@@ -1065,6 +1083,21 @@ const ledPatterns = <int, String>{
   20: 'POC_RECEIVE', 21: 'POC_SEND_RECEIVE', 22: 'POLICE_ALARM', 23: 'POC_SEND_VIDEO',
   24: 'POC_UN_REG', 25: 'CAN_ACCESS_BWC', 26: 'UNAUTHORIZED_ACCESS_BWC', 27: 'TIERED_ALARMS',
 };
+
+/// What the radio needs before its call app hands over the big PTT (Hytera PDC680).
+const bigPttSetupHint = 'Big PTT: in the Radio app, Settings > Basic settings: switch on "Priority" and pick "Third party first"';
+
+/// The "Big PTT" row of a Hytera DMR radio: who gets the big PTT, in words.
+/// [s] null = the app is not connected to the radio's call app.
+String bigPttText(HyteraState? s, {bool waiting = false}) {
+  if (s == null) return waiting ? '…' : tr('Not connected to the radio\'s call app');
+  if (!s.registered) return tr('Call app: {0}', [s.status]);
+  return switch (s.keyOwner) {
+    HyteraState.ownerApp => tr('Goes to this app'),
+    -1 => tr('Registered, the radio has not answered yet'),
+    _ => '${tr('Stays with the radio.')} ${tr(bigPttSetupHint)}',
+  };
+}
 
 /// Colour values offered for the DSP LED of Hytera DMR radios. The radio's
 /// own apps use 1 and 2; what the others show is for the test to find out.

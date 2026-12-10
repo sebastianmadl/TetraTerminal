@@ -664,8 +664,10 @@ class PocProfile {
   /// the built-in DMR app, so the small key above it (300) is the PTT; SOS
   /// 305; the knob sends the volume keys 24 (clockwise) and 25; the key
   /// below the PTT (301, camera by default) toggles the knob to volume.
-  /// The big PTT comes through the call app's third-party interface, and the
-  /// microphone records only in the "poc_status" mode (DK7TD: no level).
+  /// The big PTT comes through the call app's third-party interface. The
+  /// microphone gave no level so far (DK7TD); "poc_status" is unknown to this
+  /// radio's software but stays on, because the call app is told about each
+  /// transmission along with it (see the microphone test page).
   static const hyteraPdc680 = PocProfile('hytera-pdc680', 'Hytera PDC680',
       pttKey: 300, knobNextKey: 24, knobPrevKey: 25, sosKey: 305, knobIsVolume: true, knobToggleKey: 301, callApi: true, pocAudio: true);
   static const all = [hyteraP60, hyteraPdc680];

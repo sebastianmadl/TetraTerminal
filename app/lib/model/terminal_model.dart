@@ -509,6 +509,15 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     _updateLed();
   }
 
+  /// The microphone test page is recording: PTT presses wait until it is done,
+  /// so the test and a transmission never fight over the microphone.
+  bool micTesting = false;
+
+  void setMicTesting(bool on) {
+    micTesting = on;
+    notifyListeners();
+  }
+
   /// Length of the idle flash: an MTP6650 lights in two frames of a 30 fps
   /// video, which a flash of 34 to 100 ms can do; 50 ms is Sebastian's
   /// estimate from watching it (2026-12-09).
@@ -1380,8 +1389,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void pttDown() {
-    // SOS holds the PTT down by itself.
-    if (sosActive) return;
+    // SOS holds the PTT down by itself; the microphone test has the microphone.
+    if (sosActive || micTesting) return;
     // Pressed again during the hang-over: just keep transmitting.
     if (_releaseTimer != null) {
       _releaseTimer!.cancel();

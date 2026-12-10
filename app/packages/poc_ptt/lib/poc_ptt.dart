@@ -37,6 +37,47 @@ class PocPttLearned extends PocPttEvent {
   final int keyCode;
 }
 
+/// The big PTT of a Hytera DMR radio (PDC680) as the radio's call app sees it.
+class HyteraState {
+  const HyteraState(this.status, this.keyOwner);
+  /// The connection to the call app, e.g. 'connecting', 'registered, big PTT: app'.
+  final String status;
+  /// Who the call app gives the big PTT to: [ownerApp], [ownerRadio] or
+  /// another value the radio reports; -1 = not known yet.
+  final int keyOwner;
+
+  static const ownerApp = 0;
+  static const ownerRadio = 5;
+
+  bool get registered => status.startsWith('registered');
+}
+
+/// One recording of the microphone test ([PocPtt.micTest]).
+class MicTestResult {
+  const MicTestResult({required this.ok, this.error, this.peak = 0, this.level = 0, this.device, this.silenced});
+
+  factory MicTestResult.fromMap(Map<Object?, Object?> m) => MicTestResult(
+        ok: m['ok'] == true,
+        error: m['error'] as String?,
+        peak: (m['peak'] as num?)?.toInt() ?? 0,
+        level: (m['level'] as num?)?.toInt() ?? 0,
+        device: m['device'] as String?,
+        silenced: m['silenced'] as bool?,
+      );
+
+  /// The recorder started and delivered audio.
+  final bool ok;
+  /// Why it did not, as the device said it.
+  final String? error;
+  /// Loudest sample and average level, in percent of full scale.
+  final int peak;
+  final int level;
+  /// The microphone Android routed the recording to ('built-in', 'wired headset', ...).
+  final String? device;
+  /// Android muted this recording because another app records (Android 10+); null = unknown.
+  final bool? silenced;
+}
+
 /// The radio's broadcast for PTT released, derived from the one for pressed:
 /// the last "down" (any case) becomes "up" in the same case, e.g.
 /// `com.example.ptt.down` -> `com.example.ptt.up`,
@@ -217,6 +258,39 @@ class PocPtt {
       return null;
     } on MissingPluginException {
       return null;
+    }
+  }
+
+  /// Big PTT of a Hytera DMR radio (PDC680): the call app's state, or null
+  /// where the app does not use the call app (any other device or profile).
+  static Future<HyteraState?> hyteraState() async {
+    if (!supported) return null;
+    try {
+      final m = await _m.invokeMethod<Map<Object?, Object?>>('hyteraState');
+      if (m == null) return null;
+      return HyteraState(m['status'] as String? ?? '', (m['keyOwner'] as num?)?.toInt() ?? -1);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// Microphone test: records [millis] ms from the Android audio source
+  /// [source] (MediaRecorder.AudioSource) with the audio mode [mode]
+  /// (0 normal, 3 communication), optionally while the radio's call app is
+  /// told about a PoC call ([voip]) or after the audio path was handed to
+  /// Android ([path0], Hytera DMR radios). Everything is put back afterwards.
+  static Future<MicTestResult> micTest({required int source, int mode = 0, bool voip = false, bool path0 = false, int millis = 1500}) async {
+    if (!supported) return const MicTestResult(ok: false, error: 'not Android');
+    try {
+      final m = await _m.invokeMethod<Map<Object?, Object?>>(
+          'micTest', {'source': source, 'mode': mode, 'voip': voip, 'path0': path0, 'millis': millis});
+      return m == null ? const MicTestResult(ok: false, error: 'no answer') : MicTestResult.fromMap(m);
+    } on PlatformException catch (e) {
+      return MicTestResult(ok: false, error: e.message ?? e.code);
+    } on MissingPluginException {
+      return const MicTestResult(ok: false, error: 'not available');
     }
   }
 

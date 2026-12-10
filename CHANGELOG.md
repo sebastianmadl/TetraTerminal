@@ -9,6 +9,35 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.12 (2026-12-10)
+
+- Hytera PDC680 big PTT: the call app (`com.dream.call` 2.5.05) counts a
+  PoC app as a running third party only when its listener is registered
+  with type 1; 1.9.10 and 1.9.11 sent 0, so the call app kept the key
+  with the radio whatever the radio settings said. The app now registers
+  with type 1, stops the call app's ping check (`setCallLibVersionInfo`)
+  and checks every 30 s that it is still registered (another PoC app can
+  unregister it). *(not yet verified on a device)*
+- Hytera PDC680: Settings > Keys and accessories has a "Big PTT" row
+  that shows who the call app gives the key to (the app or the radio),
+  and the device row names both radio settings it needs: "Priority" on
+  and "Third party first". If the radio takes the key back while it is
+  held, the app stops transmitting.
+- Hytera PDC680 microphone: new microphone test page (Settings > Keys and
+  accessories). "Run all" records 1.5 s with every Android audio source
+  in normal and in call mode, plus the plain microphone while the call
+  app is told about a PoC call and after the audio path was handed to
+  Android, and lists the level, the microphone used and whether Android
+  silenced the recording. The "Microphone inputs" line also shows the
+  radio's recording policy, its call type, and what Android said about
+  the recording at the last transmission.
+- Hytera PDC680: what the radio's software says about the microphone,
+  read from its system services: recordings can be blocked by device
+  policy (`persist.sys.dream.record_enable`); `poc_status` is unknown to
+  the PDC680 (it only works on the P60); and the audio service hands the
+  audio path to Android only for "roip" calls, not for the "poc" call
+  type that 1.9.11 reports.
+
 ## 1.9.11 (2026-12-09)
 
 - Knob switch beeps (PDC680): the second of two beeps was hard to make
