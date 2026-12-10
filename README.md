@@ -25,6 +25,11 @@
 
 ## What's new
 
+### 1.9.15 (2026-12-10)
+
+- Android: contacts can be edited and deleted on small PoC screens again
+  (the menu was cut off).
+
 ### 1.9.14 (2026-12-10)
 
 - Late entry: switching to a talkgroup with a call already running joins
@@ -39,22 +44,6 @@
   call app hands its keys to the app.
 - Hytera PDC680: the status LED should no longer stay red after
   transmitting, and the green idle flash should show.
-
-### 1.9.12 (2026-12-10)
-
-- Hytera PDC680: the big PTT key and the microphone work (confirmed by
-  DK7TD). Settings > Keys and accessories shows whether the big PTT goes
-  to the app or stays with the radio.
-- Hytera PDC680: microphone test page, which tries every recording setup
-  and shows the level each one gets.
-
-### 1.9.11 (2026-12-09)
-
-- Hytera PDC680: the knob switch beeps are longer and further apart, so
-  two beeps (talkgroup) are easy to tell from one (volume).
-- Hytera PDC680: LED colours confirmed (1 red, 2 green, 3 orange).
-- Hytera PDC680: second attempt at the microphone (the radio's call app
-  is told about each transmission).
 
 ## What it does
 

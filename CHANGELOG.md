@@ -9,6 +9,14 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.15 (2026-12-10)
+
+- Android: the action menus (for example tapping a contact) scroll and may
+  grow to the full screen height. On a small PoC screen the menu was capped
+  at about half the height, so the last entries, Edit and Delete of a
+  contact, were cut off and could not be reached. Normal phones with a large
+  font were affected too. iOS was not. Found by Sebastian on the P60.
+
 ## 1.9.14 (2026-12-10)
 
 - Late entry when changing the talkgroup: switching to a group whose call

@@ -290,11 +290,17 @@ Future<T?> showActions<T>(BuildContext context, {String? title, String? message,
       ),
     );
   }
+  // Scrollable and allowed to grow: on a small screen (PoC radio) the sheet
+  // is capped at 9/16 of the height and the last actions (Edit, Delete of a
+  // contact) were cut off and could not be reached.
   return showModalBottomSheet<T>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (ctx) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (title != null) ListTile(title: Text(tr(title), style: Theme.of(ctx).textTheme.titleMedium), subtitle: message == null ? null : Text(tr(message))),
         for (final a in actions)
           ListTile(
@@ -306,7 +312,8 @@ Future<T?> showActions<T>(BuildContext context, {String? title, String? message,
                 style: TextStyle(color: a.destructive ? Tokens.emergency : null, fontWeight: title != null && actions.length == 1 && a.icon == null ? FontWeight.w600 : null)),
             onTap: () => Navigator.pop(ctx, a.value),
           ),
-      ]),
+        ]),
+      ),
     ),
   );
 }
