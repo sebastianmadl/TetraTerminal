@@ -2,6 +2,7 @@ package org.tetra.poc_ptt
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 
 /**
@@ -33,6 +34,13 @@ object PocPttHub {
     @Volatile var knobStartVolume: Boolean = false
     /** Whether the SOS key is used at all. */
     @Volatile var sosEnabled: Boolean = true
+    /**
+     * The SOS key switches on the radio's own long press instead of press
+     * and release. The PDC680 holds its SOS key back until it is let go and
+     * then reports it all at once, press, long press and release within
+     * 40 ms (DK7TD's log, 2026-12-10), so the app cannot time a hold.
+     */
+    @Volatile var sosLongPress: Boolean = false
     /** True while the settings screen waits for "press your PTT key now". */
     @Volatile var learning: Boolean = false
     @Volatile var enabled: Boolean = false
@@ -46,7 +54,11 @@ object PocPttHub {
 
     /** Returns true if the key event was ours and must not reach other apps. */
     fun handleKey(event: KeyEvent): Boolean {
-        if (event.repeatCount == 0) lastSeen = "key ${event.keyCode} ${if (event.action == KeyEvent.ACTION_DOWN) "down" else "up"}"
+        val longPress = (event.flags and KeyEvent.FLAG_LONG_PRESS) != 0
+        if (event.repeatCount == 0 || longPress) {
+            val what = when { longPress -> "long"; event.action == KeyEvent.ACTION_DOWN -> "down"; else -> "up" }
+            lastSeen = "key ${event.keyCode} $what"
+        }
         return handleKeyCode(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount > 0, event.action == KeyEvent.ACTION_UP)
     }
 
@@ -77,7 +89,10 @@ object PocPttHub {
             return true
         }
         if (sosEnabled && sosKey != 0 && code == sosKey) {
-            if (down && !repeat) setSos(true) else if (up) setSos(false)
+            // The PDC680 system turns the radio's long press into a repeat
+            // (EVENT_TK_LONGPRESS, after the release).
+            if (sosLongPress) { if (down && repeat) sosLong() }
+            else if (down && !repeat) setSos(true) else if (up) setSos(false)
             return true
         }
         if (code != keyCode) return false
@@ -114,8 +129,16 @@ object PocPttHub {
         send(mapOf("type" to "knob", "step" to step))
     }
 
-    /** The last hardware key or key broadcast seen, for the settings screen. */
-    @Volatile var lastSeen: String? = null
+    private const val KEY_LOG_SIZE = 4
+    private val keyLog = KeyLog(KEY_LOG_SIZE) { SystemClock.uptimeMillis() }
+
+    /**
+     * The last hardware keys or key reports seen, newest first, for the
+     * settings screen. Setting it adds an entry.
+     */
+    var lastSeen: String?
+        get() = keyLog.text()
+        set(value) { if (value != null) keyLog.add(value) }
 
     // Codes of Hytera PoC firmware: PTT key, channel up / down (two generations).
     private const val FIRMWARE_PTT_KEY = 142
@@ -126,6 +149,14 @@ object PocPttHub {
     val FIRMWARE_SOS_KEYS = setOf(132, 285)
 
     private var sosPressed = false
+    private const val SOS_LONG_ONCE_MS = 1000L
+    private val sosLongOnce = OncePer(SOS_LONG_ONCE_MS) { SystemClock.uptimeMillis() }
+
+    /** The radio reported a long press of its SOS key ([sosLongPress]): SOS on or off. */
+    fun sosLong() {
+        if (!enabled || learning || !sosEnabled) return
+        if (sosLongOnce.take()) send(mapOf("type" to "sosLong"))
+    }
 
     /**
      * SOS key down / up. Only the transitions are reported: how long the key

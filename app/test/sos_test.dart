@@ -101,6 +101,27 @@ void main() {
     });
   });
 
+  test('PDC680: the radio\'s long press of the SOS key switches SOS at once, on and off', () {
+    fakeAsync((a) {
+      final (m, sent) = _model();
+      // The radio reports the key only on release: press and release come
+      // together (DK7TD's log), then the long press.
+      m.sosKeyDown();
+      m.sosKeyUp();
+      m.sosLongPress();
+      expect(m.sosActive, isTrue, reason: 'no hold time of the app on top of the radio\'s');
+      expect(sent, [(true, 91, 15)]);
+      expect(m.sosHoldSince, isNull);
+      m.handleEvent(const AppEvent.txGranted(callId: 'sos1'));
+      a.elapse(const Duration(seconds: 5));
+      expect(m.sosActive, isTrue);
+      m.sosLongPress();
+      expect(m.sosActive, isFalse);
+      expect(sent.last, (false, null, null));
+      m.dispose();
+    });
+  });
+
   test('SOS takes the channel again when it is lost, and keeps asking while it is busy', () {
     fakeAsync((a) {
       final (m, sent) = _model();

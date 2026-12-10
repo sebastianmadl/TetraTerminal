@@ -25,6 +25,15 @@
 
 ## What's new
 
+### 1.9.17 (2026-12-10)
+
+- Hytera PDC680: a long press of the SOS key switches SOS (the radio
+  reports the key only when it is let go). Status LED flashes as short as
+  set (50 ms seen on the radio).
+- PDC680 knob: pressing it back to volume on the radio works whatever key
+  300 was set to.
+- "Last key seen" lists the last few keys, one per line, with their timing.
+
 ### 1.9.16 (2026-12-10)
 
 - Scan priorities High / Normal / Low per talkgroup: a call on a higher
@@ -36,11 +45,6 @@
   (the menu was cut off).
 - Talkgroup menu uses the whole screen down to the tab bar when the list
   is long (more groups visible on a PoC radio).
-
-### 1.9.14 (2026-12-10)
-
-- Late entry: switching to a talkgroup with a call already running joins
-  that call at once, without reconnecting.
 
 ## What it does
 

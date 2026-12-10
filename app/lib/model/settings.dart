@@ -382,12 +382,12 @@ class Settings {
   /// mode it starts in; without a toggle key only while it changes groups.
   /// [callApi] and [pocAudio] come from the profile ([PocProfile.callApi],
   /// [PocProfile.pocAudio]); a custom profile uses neither.
-  ({int ptt, String downAction, int knobNext, int knobPrev, int sos, int knobToggle, bool knobVolume, bool callApi, bool pocAudio}) get pocKeys {
+  ({int ptt, String downAction, int knobNext, int knobPrev, int sos, bool sosLong, int knobToggle, bool knobVolume, bool callApi, bool pocAudio}) get pocKeys {
     if (pocCustom) {
-      return (ptt: pocPttKeyCode, downAction: pocPttDownAction, knobNext: knobNextKey, knobPrev: knobPrevKey, sos: pocSosKeyCode, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false);
+      return (ptt: pocPttKeyCode, downAction: pocPttDownAction, knobNext: knobNextKey, knobPrev: knobPrevKey, sos: pocSosKeyCode, sosLong: false, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false);
     }
     final p = PocProfile.byId(pocProfile) ?? PocProfile.hyteraP60;
-    if (p.builtIn) return (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, knobToggle: 0, knobVolume: false, callApi: p.callApi, pocAudio: p.pocAudio);
+    if (p.builtIn) return (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, sosLong: false, knobToggle: 0, knobVolume: false, callApi: p.callApi, pocAudio: p.pocAudio);
     final toggle = p.knobIsVolume ? p.knobToggleKey : 0;
     final knob = !p.knobIsVolume || knobForGroups || toggle != 0;
     return (
@@ -396,6 +396,7 @@ class Settings {
       knobNext: knob ? p.knobNextKey : 0,
       knobPrev: knob ? p.knobPrevKey : 0,
       sos: p.sosKey,
+      sosLong: p.sosLongPress,
       knobToggle: toggle,
       knobVolume: toggle != 0 && !knobForGroups,
       callApi: p.callApi,
@@ -644,7 +645,7 @@ class Settings {
 /// A PoC radio whose keys are known, for the hardware PTT settings.
 class PocProfile {
   const PocProfile(this.id, this.name,
-      {required this.pttKey, this.pttDownAction = '', required this.knobNextKey, required this.knobPrevKey, this.sosKey = 0, this.builtIn = false, this.knobIsVolume = false, this.knobToggleKey = 0, this.callApi = false, this.pocAudio = false});
+      {required this.pttKey, this.pttDownAction = '', required this.knobNextKey, required this.knobPrevKey, this.sosKey = 0, this.sosLongPress = false, this.builtIn = false, this.knobIsVolume = false, this.knobToggleKey = 0, this.callApi = false, this.pocAudio = false});
   final String id;
   final String name;
   /// Android key code of the PTT key.
@@ -656,6 +657,9 @@ class PocProfile {
   final int knobPrevKey;
   /// Android key code of the SOS (emergency) key; 0 = the radio has none.
   final int sosKey;
+  /// The SOS key switches when the radio reports a long press, not after the
+  /// app's hold time: the radio reports the key only when it is let go.
+  final bool sosLongPress;
   /// The plugin knows this radio's firmware keys by itself (key broadcasts),
   /// so no codes are passed.
   final bool builtIn;
@@ -683,8 +687,11 @@ class PocProfile {
   /// its camera (wish of Sebastian and DK7TD, 2026-12-10). "poc_status" is
   /// unknown to this radio's software but stays on, because the call app is
   /// told about each transmission along with it, which frees the microphone.
+  /// The SOS key comes only when it is let go, press, long press and release
+  /// within 40 ms (DK7TD's log, 2026-12-10), so the radio's long press
+  /// switches SOS.
   static const hyteraPdc680 = PocProfile('hytera-pdc680', 'Hytera PDC680',
-      pttKey: 0, knobNextKey: 24, knobPrevKey: 25, sosKey: 305, knobIsVolume: true, knobToggleKey: 300, callApi: true, pocAudio: true);
+      pttKey: 0, knobNextKey: 24, knobPrevKey: 25, sosKey: 305, sosLongPress: true, knobIsVolume: true, knobToggleKey: 300, callApi: true, pocAudio: true);
   static const all = [hyteraP60, hyteraPdc680];
 
   static PocProfile? byId(String id) {

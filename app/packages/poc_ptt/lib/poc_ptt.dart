@@ -31,6 +31,10 @@ class PocPttSos extends PocPttEvent {
   final bool pressed;
 }
 
+/// The radio reported a long press of its SOS key (configure `sosLongPress`):
+/// SOS on, or off again. The radio decides how long the key must be held.
+class PocPttSosLong extends PocPttEvent {}
+
 /// The key pressed while [PocPtt.learn] was on.
 class PocPttLearned extends PocPttEvent {
   PocPttLearned(this.keyCode);
@@ -113,6 +117,7 @@ class PocPtt {
             'knob' => PocPttKnob(m['step'] as int),
             'knobMode' => PocPttKnobMode(m['volume'] as bool),
             'sos' => PocPttSos(m['pressed'] as bool),
+            'sosLong' => PocPttSosLong(),
             _ => PocPttPress(m['pressed'] as bool, m['source'] as String? ?? 'key'),
           };
         }).asBroadcastStream()
@@ -124,6 +129,8 @@ class PocPtt {
   /// [knobPrevKey]: key codes of a rotary knob (0 = none), reported as [PocPttKnob].
   /// [sosKey]: key code of the SOS key, reported as [PocPttSos]; 0 = the
   /// firmware's own SOS key on radios that have one. [sosEnabled] false = no SOS key.
+  /// [sosLongPress]: the SOS key is reported as [PocPttSosLong] when the
+  /// radio sees a long press, not as press and release (Hytera PDC680).
   /// [knobToggleKey]: key that switches the knob between volume and
   /// talkgroups (0 = none), reported as [PocPttKnobMode]; [knobVolume]: the
   /// knob starts as the volume knob (kept until the key or this changes). [hyteraCallApi]: register with the call
@@ -138,6 +145,7 @@ class PocPtt {
     int knobPrevKey = 0,
     int sosKey = 0,
     bool sosEnabled = true,
+    bool sosLongPress = false,
     int knobToggleKey = 0,
     bool knobVolume = false,
     bool hyteraCallApi = false,
@@ -153,6 +161,7 @@ class PocPtt {
       'knobPrevKey': knobPrevKey,
       'sosKey': sosKey,
       'sosEnabled': sosEnabled,
+      'sosLongPress': sosLongPress,
       'knobToggleKey': knobToggleKey,
       'knobVolume': knobVolume,
       'hyteraCallApi': hyteraCallApi,
@@ -322,7 +331,8 @@ class PocPtt {
     }
   }
 
-  /// The last hardware key or key broadcast the plugin saw (diagnostics), or null.
+  /// The last few hardware keys or key reports the plugin saw, newest first,
+  /// one per line (diagnostics), or null.
   static Future<String?> lastSeen() async {
     if (!supported) return null;
     try {

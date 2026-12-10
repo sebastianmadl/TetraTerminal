@@ -739,6 +739,9 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
           } else {
             sosKeyUp();
           }
+        case PocPttSosLong():
+          unawaited(PocPtt.toFront());
+          sosLongPress();
         case PocPttLearned():
       }
     });
@@ -759,6 +762,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       knobToggleKey: keys.knobToggle,
       knobVolume: keys.knobVolume,
       sosEnabled: settings.sosKeyEnabled,
+      sosLongPress: keys.sosLong,
       hyteraCallApi: keys.callApi,
       pocAudio: keys.pocAudio,
     );
@@ -1455,6 +1459,13 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     _sosHoldTimer = null;
     sosHoldSince = null;
     notifyListeners();
+  }
+
+  /// The radio reported a long press of its SOS key (it decides how long the
+  /// key is held, see [PocProfile.sosLongPress]): SOS on, or off again.
+  void sosLongPress() {
+    if (_sosHoldTimer != null) sosKeyUp();
+    setSos(!sosActive);
   }
 
   /// The group the radio was on before SOS moved it to the SOS talkgroup.

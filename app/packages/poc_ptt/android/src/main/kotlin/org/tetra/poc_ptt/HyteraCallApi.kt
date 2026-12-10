@@ -329,16 +329,24 @@ class HyteraCallApi(private val context: Context) {
      */
     private fun onTopKey(state: Int) {
         PocPttHub.lastSeen = "Hytera top key $state"
-        if (PocPttHub.sosEnabled) PocPttHub.setSos(topKeyDown(state))
+        if (!PocPttHub.sosEnabled) return
+        if (PocPttHub.sosLongPress) { if (state == TOP_KEY_LONG) PocPttHub.sosLong() }
+        else PocPttHub.setSos(topKeyDown(state))
     }
 
     /**
      * The knob in channel mode (pressed once on the PDC680), one click:
      * the call app reports the radio's channel up / down keys here while it
      * hands the keys to us. Up = next talkgroup.
+     *
+     * The knob is pressed back to volume on the radio itself, and the radio
+     * then sends the volume keys again. So the app's own knob mode (key 300)
+     * goes to volume here, or those keys would keep changing talkgroups
+     * (DK7TD on 1.9.16: "Umschaltung auf Lautstärkeregelung geht nicht").
      */
     private fun onChannelKey(up: Boolean) {
         PocPttHub.lastSeen = "Hytera channel knob ${if (up) "up" else "down"}"
+        PocPttHub.knobVolume = knobVolumeAfterChannelStep(PocPttHub.knobVolume, PocPttHub.knobToggleKey)
         PocPttHub.knobStep(if (up) 1 else -1)
     }
 
@@ -475,6 +483,15 @@ class HyteraCallApi(private val context: Context) {
 
         /** Top key status: 1 pressed, 2 still held after a long press; 0, 3 and others = released. */
         fun topKeyDown(state: Int): Boolean = state == 1 || state == 2
+        /** Top key status for the radio's own long press (PDC680: comes only on release). */
+        const val TOP_KEY_LONG = 2
+
+        /**
+         * The app's knob mode after a click of the radio's own channel mode:
+         * volume where the knob can switch at all ([toggleKey] set), so that
+         * pressing the knob back to volume on the radio gives volume.
+         */
+        fun knobVolumeAfterChannelStep(volume: Boolean, toggleKey: Int): Boolean = toggleKey != 0 || volume
 
         /** Status line once registered: who gets the big PTT. The Dart side translates the wording. */
         fun describe(registered: Boolean, owner: Int): String = when {

@@ -225,6 +225,8 @@ const german = <String, String>{
   'With the button hidden, the alarm bar still shows while SOS is active, and holding it for {0} ends the emergency call.':
       'Auch ohne Knopf steht der Alarm-Balken da, solange SOS aktiv ist; {0} darauf halten beendet den Notruf.',
   'SOS button on the radio screen': 'SOS-Knopf am Funk-Bildschirm',
+  'The orange key on top: a long press starts the emergency call, and ends it again. The radio decides how long, the app gets the key only when it is let go':
+      'Die orange Taste oben: lang gedrückt startet sie den Notruf und beendet ihn wieder. Wie lang, bestimmt das Funkgerät, die App bekommt die Taste erst beim Loslassen',
   'SOS key of the radio': 'SOS-Taste des Funkgeräts',
   'Needs "Use hardware PTT and knob" under Keys and accessories': 'Braucht „Hardware-PTT und Drehknopf verwenden“ unter Tasten und Zubehör',
   'No key taught yet: Keys and accessories › SOS key: which one': 'Noch keine Taste angelernt: Tasten und Zubehör › SOS-Taste: welche',

@@ -9,17 +9,17 @@ void main() {
   test('P60: the plugin knows its keys, no codes are passed', () {
     final s = Settings();
     expect(s.pocProfile, PocProfile.hyteraP60.id);
-    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false),
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 0, knobPrev: 0, sos: 0, sosLong: false, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false),
         reason: 'the P60 gets its audio mode by model name, its PTT by broadcast');
   });
 
   test('PDC680: key 300 above the PTT switches the knob at any time, the camera key 301 stays free, SOS 305', () {
     final s = Settings()..setPocProfile(PocProfile.hyteraPdc680.id);
     expect(PocProfile.all.map((p) => p.name), contains('Hytera PDC680'));
-    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 300, knobVolume: true, callApi: true, pocAudio: true),
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, sosLong: true, knobToggle: 300, knobVolume: true, callApi: true, pocAudio: true),
         reason: 'the big PTT comes through the call app; the knob starts on volume, 300 switches it to talkgroups');
     s.knobForGroups = true;
-    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 300, knobVolume: false, callApi: true, pocAudio: true),
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, sosLong: true, knobToggle: 300, knobVolume: false, callApi: true, pocAudio: true),
         reason: 'clockwise 24 = next group from the start; 300 switches to volume and back');
     expect([s.pocKeys.ptt, s.pocKeys.knobToggle], isNot(contains(301)), reason: 'DK7TD wants the camera key back');
   });
@@ -88,8 +88,8 @@ void main() {
     final s = Settings()
       ..setPocProfile(PocProfile.hyteraPdc680.id)
       ..setPocProfile(PocProfile.customId);
-    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false),
-        reason: 'the Hytera call app and audio mode belong to the PDC680 profile only');
+    expect(s.pocKeys, (ptt: 0, downAction: '', knobNext: 24, knobPrev: 25, sos: 305, sosLong: false, knobToggle: 0, knobVolume: false, callApi: false, pocAudio: false),
+        reason: 'the Hytera call app, audio mode and SOS long press belong to the PDC680 profile only');
     s.pocPttKeyCode = 300;
     expect(s.pocKeys.ptt, 300);
   });

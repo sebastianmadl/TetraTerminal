@@ -9,6 +9,35 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.17 (2026-12-10)
+
+- Hytera PDC680 SOS key: a long press on the radio switches SOS on, and
+  off again, at once. DK7TD's log shows why the key did nothing: the radio
+  holds the key back until it is let go and then reports press, long press
+  and release within 40 ms, so the app's hold time could never run out
+  (the hold bar only flashed). The app now takes the radio's long press,
+  from the call app and from the key event alike, once; a short press does
+  nothing. How long the key must be held is the radio's setting, the app's
+  SOS hold time does not apply to this key. Settings › SOS says so.
+  *(not yet verified on a device)*
+- Hytera PDC680 knob: pressing the knob back to volume on the radio works
+  again whatever key 300 was set to. While the app's own knob mode was
+  "talkgroups" (key 300, or "Knob changes talkgroups" on), it also took the
+  volume keys the radio sends in its volume mode, so the knob kept changing
+  talkgroups (DK7TD on 1.9.16; the same since 1.9.13). A click in the
+  radio's channel mode now puts the app's knob mode on volume.
+  *(not yet verified on a device)*
+- "Last key seen" (Keys and accessories) shows the last four keys and key
+  reports, newest first, one per line, each with how long before the newest
+  it came, and a long press as "long". One entry could not tell a press and
+  release from a release alone.
+- Hytera DMR radios: the status LED flashes exactly as long as set. The
+  100 ms minimum of 1.9.13 is gone: DK7TD saw the 50, 100, 200 and 400 ms
+  flashes of the LED test page, also with the screen locked.
+- 1.9.13 on the PDC680, confirmed by DK7TD: green flash every 2 s, red
+  while transmitting and off right after, also locked; key 300 switches the
+  knob with one or two beeps; the camera key is free again.
+
 ## 1.9.16 (2026-12-10)
 
 - Scan priorities: every talkgroup has a scan priority, High, Normal

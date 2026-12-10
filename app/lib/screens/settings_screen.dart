@@ -353,7 +353,9 @@ class SosSettings extends StatelessWidget {
                     ? 'Needs "Use hardware PTT and knob" under Keys and accessories'
                     : s.pocCustom
                         ? (s.pocSosKeyCode == 0 ? 'No key taught yet: Keys and accessories › SOS key: which one' : tr('Key code {0}', [s.pocSosKeyCode]))
-                        : tr('The orange key on top: held for {0} it starts the emergency call, and ends it again', [secs(s.sosPressMs)]),
+                        : s.pocKeys.sosLong
+                            ? 'The orange key on top: a long press starts the emergency call, and ends it again. The radio decides how long, the app gets the key only when it is let go'
+                            : tr('The orange key on top: held for {0} it starts the emergency call, and ends it again', [secs(s.sosPressMs)]),
                 value: s.sosKeyEnabled,
                 onChanged: (v) => set(() => s.sosKeyEnabled = v),
               ),

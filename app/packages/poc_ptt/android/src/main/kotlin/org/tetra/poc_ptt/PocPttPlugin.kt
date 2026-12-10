@@ -99,6 +99,7 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
                 PocPttHub.knobStartVolume = startVolume
                 PocPttHub.sosKey = call.argument<Int>("sosKey") ?: 0
                 PocPttHub.sosEnabled = call.argument<Boolean>("sosEnabled") ?: true
+                PocPttHub.sosLongPress = call.argument<Boolean>("sosLongPress") ?: false
                 val wantPocAudio = call.argument<Boolean>("pocAudio") ?: false
                 if (!wantPocAudio && forcePocAudio && !hasPocStatus(Build.MODEL)) setPocAudio("off")
                 forcePocAudio = wantPocAudio
@@ -771,14 +772,14 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
          * Blinking = cycle 0, which repeats until the next command: Hytera's
          * call app (LedManager.turnOnCycleLed) and the system's vibrator
          * (repeating patterns) send 0 for that. The 120-cycle blink of 1.9.10
-         * to 1.9.12 never showed (DK7TD). Flashes last at least
-         * [DREAM_LED_MIN_ON_MS] (unverified that shorter ones show).
+         * to 1.9.12 never showed (DK7TD). Flashes are passed as they are:
+         * DK7TD saw 50, 100, 200 and 400 ms flashes, also with the screen
+         * locked.
          */
         fun dreamLedCommand(state: String, on: Int, off: Int): IntArray? {
             val color = when (state) { "tx" -> 1; "rx" -> 2; "notice" -> 3; else -> return null }
             if (on <= 0 || off <= 0) return intArrayOf(color, DREAM_LED_STEADY_MS, 0, 1)
-            val lit = maxOf(on, DREAM_LED_MIN_ON_MS)
-            return intArrayOf(color, lit, maxOf(off - (lit - on), DREAM_LED_MIN_ON_MS), DREAM_LED_ENDLESS)
+            return intArrayOf(color, on, off, DREAM_LED_ENDLESS)
         }
 
         private const val BEEP_MS = 150
@@ -791,7 +792,6 @@ class PocPttPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandl
         private const val DREAM_LED_STEADY_MS = 60000
         private const val DREAM_LED_REFRESH_MS = 45000L
         private const val DREAM_LED_ENDLESS = 0
-        private const val DREAM_LED_MIN_ON_MS = 100
 
         // LED modes of the vendor settings manager.
         private const val LED_POC_CALL_HOLD = 18
