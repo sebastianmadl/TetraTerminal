@@ -7,13 +7,19 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class Talkgroup {
-  Talkgroup(this.gssi, this.name, {this.scan = true, this.mcc = 0, this.mnc = 0, this.dgna = false, this.dgnaMode = 0});
+  Talkgroup(this.gssi, this.name, {this.scan = true, this.mcc = 0, this.mnc = 0, this.dgna = false, this.dgnaMode = 0, this.scanPriority = scanNormal});
   final int gssi;
   String name;
 
   /// Scanned groups are affiliated, so their calls are heard. The selected
   /// group is always affiliated.
   bool scan;
+
+  /// Scan priority: a call on a group with a higher one is heard first and
+  /// takes over from a lower one (same call priority; emergency still wins).
+  /// The selected group always counts as high.
+  int scanPriority;
+  static const scanLow = 0, scanNormal = 1, scanHigh = 2;
 
   /// Multi Network: the group's network. 0/0 = the terminal's home network.
   int mcc;
@@ -34,9 +40,10 @@ class Talkgroup {
         if (otherNetwork) 'mnc': mnc,
         if (dgna) 'dgna': true,
         if (dgna) 'dgnaMode': dgnaMode,
+        if (scanPriority != scanNormal) 'scanPriority': scanPriority,
       };
   static Talkgroup fromJson(Map<String, dynamic> j) => Talkgroup(j['gssi'] as int, j['name'] as String,
-      scan: j['scan'] as bool? ?? true, mcc: j['mcc'] as int? ?? 0, mnc: j['mnc'] as int? ?? 0, dgna: j['dgna'] as bool? ?? false, dgnaMode: j['dgnaMode'] as int? ?? 0);
+      scan: j['scan'] as bool? ?? true, mcc: j['mcc'] as int? ?? 0, mnc: j['mnc'] as int? ?? 0, dgna: j['dgna'] as bool? ?? false, dgnaMode: j['dgnaMode'] as int? ?? 0, scanPriority: (j['scanPriority'] as int? ?? scanNormal).clamp(scanLow, scanHigh));
 }
 
 /// Where passwords live: iOS Keychain / Android Keystore in the app, one

@@ -880,4 +880,12 @@ const german = <String, String>{
   'Message, status and ring tones sound like the radio audio: at media volume and also in silent mode':
       'Nachrichten-, Status- und Klingelton klingen wie der Funk: in Medienlautstärke und auch bei Lautlos',
   'Answers a status sent to you with "acknowledged" (0xFE00)': 'Beantwortet einen Status an dich mit „angenommen“ (0xFE00)',
+  'Scan priority': 'Scan-Priorität',
+  'High': 'Hoch',
+  'Normal': 'Normal',
+  'Low': 'Niedrig',
+  'scan priority high': 'Scan-Priorität hoch',
+  'scan priority low': 'Scan-Priorität niedrig',
+  'A call on a group with higher priority is heard first and takes over from a lower one. The selected group always counts as high.':
+      'Ein Ruf auf einer Gruppe mit höherer Priorität wird zuerst gehört und unterbricht einen niedrigeren. Die gewählte Gruppe zählt immer als hoch.',
 };

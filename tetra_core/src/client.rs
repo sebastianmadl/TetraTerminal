@@ -196,6 +196,8 @@ pub enum Command {
     Hangup,
     SelectGroup(u32),
     SetGroups { groups: Vec<u32>, selected: Option<u32> },
+    /// Scan priorities: groups heard first (`high`) and last (`low`).
+    SetScanPriorities { high: Vec<u32>, low: Vec<u32> },
     /// Networks of groups outside the home network (see [`ClientConfig::group_networks`]).
     SetGroupNetworks(HashMap<u32, Mni>),
     SendText { local_id: u32, to: u32, text: String, immediate: bool, request_report: bool },
@@ -444,6 +446,10 @@ impl Session {
                 self.out.extend(msgs);
                 self.cfg.groups = groups.clone();
                 let o = self.engine.set_groups(groups, selected);
+                self.apply(o)
+            }
+            Command::SetScanPriorities { high, low } => {
+                let o = self.engine.set_scan_priorities(&high, &low);
                 self.apply(o)
             }
             Command::SetGroupNetworks(n) => self.cfg.group_networks = n,

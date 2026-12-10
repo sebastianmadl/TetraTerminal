@@ -182,6 +182,15 @@ void main() {
     });
   });
 
+  testWidgets('34 group menu shows the scan priority', (t) async {
+    final m = _model();
+    m.settings.talkgroups[1].scanPriority = Talkgroup.scanHigh;
+    m.settings.talkgroups[2].scanPriority = Talkgroup.scanLow;
+    await _shot(t, '34-group-menu-scan-priority', m, const HomeScreen(), p: TargetPlatform.android, size: const Size(360, 640), act: (t) async {
+      await t.tap(find.byType(GroupPicker));
+    });
+  });
+
   testWidgets('24 contacts, groups', (t) async {
     await _shot(t, '24-contacts-groups', _model(), const HomeScreen(initialTab: 2), act: (t) async {
       await t.tap(find.text('Groups'));

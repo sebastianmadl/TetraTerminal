@@ -137,7 +137,18 @@ pub struct CallEngine {
     /// left the group), and then sends no new GROUP_TX when we affiliate.
     /// Affiliating to the group takes the call over (late entry).
     dormant: BTreeMap<u32, GroupActivity>,
+    /// Scan priority per talkgroup (see [`SCAN_HIGH`]); groups not listed are
+    /// [`SCAN_NORMAL`]. The selected group always counts as high.
+    scan_rank: BTreeMap<u32, u8>,
 }
+
+/// Scan priorities: among group calls of the same call priority, a call on a
+/// group with a higher scan priority is heard and takes over from a lower
+/// one; at the same level the call already heard stays. Emergency (call
+/// priority) still comes first.
+pub const SCAN_LOW: u8 = 0;
+pub const SCAN_NORMAL: u8 = 1;
+pub const SCAN_HIGH: u8 = 2;
 
 /// Changing the talkgroup by hand ends the call heard on the device. With
 /// scanning the old group is still affiliated, so the conversation there is
@@ -147,7 +158,7 @@ pub const LEFT_GROUP_HOLD: Duration = Duration::from_secs(15);
 
 impl CallEngine {
     pub fn new(cfg: CallConfig) -> Self {
-        Self { cfg, selected_group: None, groups: Vec::new(), activity: BTreeMap::new(), private: None, tx: None, focus: None, left: None, dormant: BTreeMap::new() }
+        Self { cfg, selected_group: None, groups: Vec::new(), activity: BTreeMap::new(), private: None, tx: None, focus: None, left: None, dormant: BTreeMap::new(), scan_rank: BTreeMap::new() }
     }
 
     pub fn issi(&self) -> u32 {
@@ -188,6 +199,22 @@ impl CallEngine {
         self.dormant.retain(|g, _| !self.groups.contains(g));
         self.refocus(&mut out);
         out
+    }
+    /// Scan priorities of the talkgroups: `high` and `low`, the rest normal.
+    pub fn set_scan_priorities(&mut self, high: &[u32], low: &[u32]) -> Vec<Output> {
+        self.scan_rank.clear();
+        self.scan_rank.extend(low.iter().map(|g| (*g, SCAN_LOW)));
+        self.scan_rank.extend(high.iter().map(|g| (*g, SCAN_HIGH)));
+        let mut out = Vec::new();
+        self.refocus(&mut out);
+        out
+    }
+    fn scan_rank(&self, gssi: u32) -> u8 {
+        if Some(gssi) == self.selected_group {
+            SCAN_HIGH
+        } else {
+            self.scan_rank.get(&gssi).copied().unwrap_or(SCAN_NORMAL)
+        }
     }
     pub fn select_group(&mut self, gssi: u32) -> Vec<Output> {
         self.change_group(Some(gssi));
@@ -661,7 +688,7 @@ impl CallEngine {
             .activity
             .values()
             .filter(|a| Some(a.id) != my_tx && !self.is_left(a))
-            .max_by_key(|a| (a.priority, Some(a.gssi) == self.selected_group, std::cmp::Reverse(a.last_seen)));
+            .max_by_key(|a| (a.priority, self.scan_rank(a.gssi), Some(a.gssi) == self.selected_group, Some(a.id) == self.focus, std::cmp::Reverse(a.last_seen)));
         let private = self.private.as_ref().filter(|c| c.state == PrivateState::Connected);
         let focus = match (private, best_group) {
             (Some(pc), Some(g)) if g.priority > pc.priority => Some(g.id),
@@ -985,5 +1012,51 @@ mod tests {
         let out = e.set_groups(vec![TG, 92, 93, 94], Some(93));
         assert!(started(&out).is_empty());
         assert_eq!(e.focus(), None);
+    }
+
+    #[test]
+    fn scan_priority_decides_which_call_is_heard() {
+        let mut e = engine();
+        e.set_groups(vec![TG, 92, 93, 94], Some(TG));
+        e.set_scan_priorities(&[93], &[94]);
+        let normal = Uuid::new_v4();
+        e.on_message(&group_tx(normal, PEER, 92, 1));
+        assert_eq!(e.focus(), Some(normal));
+        // A low group does not take over from a normal one ...
+        let low = Uuid::new_v4();
+        e.on_message(&group_tx(low, PEER, 94, 1));
+        assert_eq!(e.focus(), Some(normal));
+        // ... a high one does.
+        let high = Uuid::new_v4();
+        e.on_message(&group_tx(high, PEER, 93, 1));
+        assert_eq!(e.focus(), Some(high));
+        // The selected group counts as high, but the call already heard stays at the same level.
+        let sel = Uuid::new_v4();
+        e.on_message(&group_tx(sel, PEER, TG, 1));
+        assert_eq!(e.focus(), Some(sel), "selected group wins a tie with a high group");
+        e.on_message(&cc(p::CALL_GROUP_IDLE, sel, CallPayload::Cause(0)));
+        assert_eq!(e.focus(), Some(high));
+        // Emergency on a low group still comes first.
+        let em = Uuid::new_v4();
+        e.on_message(&cc(p::CALL_GROUP_IDLE, low, CallPayload::Cause(0)));
+        e.on_message(&group_tx(em, PEER, 94, 15));
+        assert_eq!(e.focus(), Some(em));
+    }
+
+    #[test]
+    fn same_scan_priority_keeps_the_call_already_heard() {
+        let mut e = engine();
+        e.set_groups(vec![TG, 92, 93], Some(TG));
+        let first = Uuid::new_v4();
+        e.on_message(&group_tx(first, PEER, 92, 1));
+        let second = Uuid::new_v4();
+        e.on_message(&group_tx(second, 2040009, 93, 1));
+        assert_eq!(e.focus(), Some(first));
+        // Raising the second group's priority while both talk switches over.
+        let out = e.set_scan_priorities(&[93], &[]);
+        assert!(out.contains(&Output::Event(CallEvent::Focus(Some(second)))));
+        // Lowering it again: the first (normal) group takes over.
+        e.set_scan_priorities(&[], &[93]);
+        assert_eq!(e.focus(), Some(first));
     }
 }

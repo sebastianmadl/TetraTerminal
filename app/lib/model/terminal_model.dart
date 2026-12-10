@@ -963,6 +963,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       ),
     );
     _client = c;
+    await _syncScanPriorities();
     if (_qualityWatchers > 0) c.setFastProbe(fast: true);
     unawaited(_pump(c));
     if (settings.basestation) await _startControl();
@@ -1622,7 +1623,21 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     await settings.save();
     await _client?.setGroupNetworks(networks: _groupNetworks);
     await _client?.setGroups(groups: Uint32List.fromList(settings.affiliatedGroups), selected: settings.selectedGssi);
+    await _syncScanPriorities();
     notifyListeners();
+  }
+
+  /// Tells the core which groups scan with high or low priority.
+  Future<void> _syncScanPriorities() async {
+    final c = _client;
+    if (c == null) return;
+    List<int> at(int p) => [for (final t in settings.talkgroups) if (t.scanPriority == p) t.gssi];
+    await c.setScanPriorities(high: Uint32List.fromList(at(Talkgroup.scanHigh)), low: Uint32List.fromList(at(Talkgroup.scanLow)));
+  }
+
+  Future<void> setScanPriority(Talkgroup t, int priority) async {
+    t.scanPriority = priority;
+    await saveTalkgroups();
   }
 
   void dial(int issi, {required bool duplex, required bool hook, int? priority}) =>

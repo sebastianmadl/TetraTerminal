@@ -25,6 +25,11 @@
 
 ## What's new
 
+### 1.9.16 (2026-12-10)
+
+- Scan priorities High / Normal / Low per talkgroup: a call on a higher
+  group takes over from a lower one.
+
 ### 1.9.15 (2026-12-10)
 
 - Android: contacts can be edited and deleted on small PoC screens again
@@ -37,23 +42,14 @@
 - Late entry: switching to a talkgroup with a call already running joins
   that call at once, without reconnecting.
 
-### 1.9.13 (2026-12-10)
-
-- Hytera PDC680: the key above the PTT switches the knob between volume
-  and talkgroups at any time; the key below the PTT keeps its camera.
-- Hytera PDC680: the knob in channel mode (pressed once) should change
-  the talkgroup, and the SOS key should keep working while the radio's
-  call app hands its keys to the app.
-- Hytera PDC680: the status LED should no longer stay red after
-  transmitting, and the green idle flash should show.
-
 ## What it does
 
 **Radio**
 - Group calls with push-to-talk: on-screen button (hold or toggle), a
   headset key or the hardware PTT key of a PoC radio.
 - Talkgroup list with scan. A scanned group is held after the call so PTT
-  answers there.
+  answers there. Scan priority High / Normal / Low per group: a call on a
+  higher group takes over from a lower one.
 - Emergency call (SOS) as on a real radio: hold the SOS button for two
   seconds (0.5 to 5, as set) and the radio transmits without a break, at the emergency priority
   (15, or 12–14 if you choose so), until SOS is held for two seconds again.

@@ -297,6 +297,8 @@ class _GroupMenuRow extends StatelessWidget {
       if (t.otherNetwork) m.networkName(t.mcc, t.mnc),
       if (access == GroupAccess.listen) tr('listen only'),
       if (access == GroupAccess.refused) tr('not allowed'),
+      if (t.scanPriority == Talkgroup.scanHigh) tr('scan priority high'),
+      if (t.scanPriority == Talkgroup.scanLow) tr('scan priority low'),
     ].join(' · ');
     return Opacity(
       opacity: access == GroupAccess.refused ? .45 : 1,
@@ -488,6 +490,8 @@ class _TalkgroupRow extends StatelessWidget {
       if (t.dgna) 'DGNA',
       if (access == GroupAccess.listen) tr('listen only'),
       if (access == GroupAccess.refused) tr('not allowed'),
+      if (t.scanPriority == Talkgroup.scanHigh) tr('scan priority high'),
+      if (t.scanPriority == Talkgroup.scanLow) tr('scan priority low'),
     ].join(' · ');
 
     return Opacity(
@@ -537,10 +541,17 @@ class _TalkgroupRow extends StatelessWidget {
 
 /// Add or edit a talkgroup in a sheet. With Multi Network the group can be
 /// one of a linked network.
+String scanPriorityLabel(int p) => switch (p) {
+      Talkgroup.scanHigh => 'High',
+      Talkgroup.scanLow => 'Low',
+      _ => 'Normal',
+    };
+
 Future<void> editTalkgroup(BuildContext context, TerminalModel m, Talkgroup? existing) async {
   var gssi = existing?.gssi.toString() ?? '';
   var name = existing?.name ?? '';
   var net = (existing?.mcc ?? 0, existing?.mnc ?? 0);
+  var prio = existing?.scanPriority ?? Talkgroup.scanNormal;
   final nets = m.networks;
 
   if (existing != null) {
@@ -578,6 +589,20 @@ Future<void> editTalkgroup(BuildContext context, TerminalModel m, Talkgroup? exi
           },
         ),
       ),
+    StatefulBuilder(
+      builder: (ctx, setState) => Tile(
+        title: 'Scan priority',
+        subtitle: scanPriorityLabel(prio),
+        onTap: () async {
+          final picked = await showActions<int>(ctx, title: 'Scan priority', message: 'A call on a group with higher priority is heard first and takes over from a lower one. The selected group always counts as high.', actions: const [
+            SheetAction('High', Talkgroup.scanHigh),
+            SheetAction('Normal', Talkgroup.scanNormal),
+            SheetAction('Low', Talkgroup.scanLow),
+          ]);
+          if (picked != null) setState(() => prio = picked);
+        },
+      ),
+    ),
   ]);
   if (!ok) return;
   final g = int.tryParse(gssi.trim());
@@ -587,9 +612,10 @@ Future<void> editTalkgroup(BuildContext context, TerminalModel m, Talkgroup? exi
     existing
       ..name = label
       ..mcc = net.$1
-      ..mnc = net.$2;
+      ..mnc = net.$2
+      ..scanPriority = prio;
   } else if (!m.settings.talkgroups.any((t) => t.gssi == g)) {
-    m.settings.talkgroups.add(Talkgroup(g, label, mcc: net.$1, mnc: net.$2));
+    m.settings.talkgroups.add(Talkgroup(g, label, mcc: net.$1, mnc: net.$2, scanPriority: prio));
   }
   await m.saveTalkgroups();
 }

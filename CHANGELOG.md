@@ -9,6 +9,16 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.16 (2026-12-10)
+
+- Scan priorities: every talkgroup has a scan priority, High, Normal
+  (default) or Low, set in the talkgroup's edit form (Contacts > Groups or
+  "Edit groups"). Among group calls of the same call priority, a call on a
+  group with a higher scan priority is heard first and takes over from a
+  lower one; at the same level the call already heard stays. The selected
+  group always counts as high, and emergency calls still come first. The
+  group menu shows High / Low next to a group. Asked for by Sebastian.
+
 ## 1.9.15 (2026-12-10)
 
 - Android: the action menus (for example tapping a contact) scroll and may

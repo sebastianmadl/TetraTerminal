@@ -306,6 +306,12 @@ impl TetraClient {
     pub fn set_groups(&self, groups: Vec<u32>, selected: Option<u32>) {
         self.handle.send(Command::SetGroups { groups, selected });
     }
+    /// Scan priorities: calls on `high` groups are heard before (and take
+    /// over from) normal ones, `low` groups after them. The selected group is
+    /// always high.
+    pub fn set_scan_priorities(&self, high: Vec<u32>, low: Vec<u32>) {
+        self.handle.send(Command::SetScanPriorities { high, low });
+    }
     pub fn send_text(&self, local_id: u32, to: u32, text: String, immediate: bool, request_report: bool) {
         self.handle.send(Command::SendText { local_id, to, text, immediate, request_report });
     }
