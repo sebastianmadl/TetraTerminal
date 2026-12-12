@@ -19,6 +19,22 @@ fn runtime() -> &'static tokio::runtime::Runtime {
     RT.get_or_init(|| tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime"))
 }
 
+/// The default `User-Agent`: the app name with its version, as the project
+/// requires (same string everywhere; see `app/lib/services/version.dart`).
+pub fn default_user_agent() -> String {
+    format!("TetraTerminal/{}", env!("CARGO_PKG_VERSION"))
+}
+
+/// Resolves the `User-Agent` for a connection: a non-blank override from the
+/// profile, otherwise [`default_user_agent`]. An empty or whitespace-only
+/// override is ignored so a blank field always means "the normal one".
+fn resolve_user_agent(custom: &Option<String>) -> String {
+    match custom {
+        Some(s) if !s.trim().is_empty() => s.trim().to_string(),
+        _ => default_user_agent(),
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct TerminalConfig {
     pub server_url: String,
@@ -34,6 +50,9 @@ pub struct TerminalConfig {
     /// Log in as a Basestation (like FlowStation) instead of a Terminal. Only
     /// for a server whose operator allows this app as a station.
     pub basestation: bool,
+    /// Optional `User-Agent` override for testing against your own server
+    /// (e.g. a User-Agent allow/deny list). Blank = [`default_user_agent`].
+    pub user_agent: Option<String>,
     /// Multi Network: home network MCC/MNC; 0/0 = the server's own network.
     pub home_mcc: u16,
     pub home_mnc: u16,
@@ -253,7 +272,7 @@ impl TetraClient {
                 url: config.server_url,
                 username: config.username,
                 password: config.password,
-                user_agent: format!("TetraTerminal/{}", env!("CARGO_PKG_VERSION")),
+                user_agent: resolve_user_agent(&config.user_agent),
                 insecure_tls: config.insecure_tls,
                 mode: if config.basestation { crate::transport::BrewMode::Basestation } else { crate::transport::BrewMode::Terminal },
             },
@@ -385,6 +404,9 @@ pub struct ControlConfig {
     pub issi: u32,
     /// DGNA groups the app holds for `issi` (reported after each connect).
     pub groups: Vec<DgnaGroupInfo>,
+    /// Optional `User-Agent` override; blank = [`default_user_agent`]. Kept in
+    /// step with the terminal login so both channels introduce themselves alike.
+    pub user_agent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -414,7 +436,7 @@ impl TetraControl {
             url: url.to_string(),
             username: config.username,
             password: config.password,
-            user_agent: format!("TetraTerminal/{}", env!("CARGO_PKG_VERSION")),
+            user_agent: resolve_user_agent(&config.user_agent),
             insecure_tls: config.insecure_tls,
         };
         let groups = config
@@ -454,5 +476,19 @@ mod tests {
         assert_eq!(super::tx_buffer_frames(500), 8);
         assert_eq!(super::tx_buffer_frames(1020), 17);
         assert_eq!(super::tx_buffer_frames(5000), 17);
+    }
+
+    #[test]
+    fn user_agent_override_falls_back_to_default_when_blank() {
+        let default = super::default_user_agent();
+        assert_eq!(super::resolve_user_agent(&None), default);
+        assert_eq!(super::resolve_user_agent(&Some(String::new())), default);
+        assert_eq!(super::resolve_user_agent(&Some("   ".into())), default);
+    }
+
+    #[test]
+    fn user_agent_override_is_used_and_trimmed() {
+        assert_eq!(super::resolve_user_agent(&Some("MyProbe/9".into())), "MyProbe/9");
+        assert_eq!(super::resolve_user_agent(&Some("  MyProbe/9  ".into())), "MyProbe/9");
     }
 }

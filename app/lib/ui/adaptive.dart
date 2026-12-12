@@ -75,13 +75,25 @@ class Section extends StatelessWidget {
 
 /// A row in a [Section].
 class Tile extends StatelessWidget {
-  const Tile({super.key, required this.title, this.subtitle, this.leading, this.trailing, this.onTap, this.destructive = false});
+  const Tile({super.key, required this.title, this.subtitle, this.leading, this.trailing, this.titleBadge, this.onTap, this.destructive = false});
   final String title;
   final String? subtitle;
   final Widget? leading;
   final Widget? trailing;
+  /// Small widget shown right after the title (e.g. a status dot).
+  final Widget? titleBadge;
   final VoidCallback? onTap;
   final bool destructive;
+
+  Widget _title(Color? color) {
+    final t = Text(tr(title), style: TextStyle(color: color));
+    if (titleBadge == null) return t;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Flexible(child: t),
+      const SizedBox(width: 6),
+      titleBadge!,
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +101,7 @@ class Tile extends StatelessWidget {
     final color = destructive ? Tokens.emergency : null;
     if (isApple(context)) {
       return CupertinoListTile(
-        title: Text(tr(title), style: TextStyle(color: color ?? scheme.onSurface)),
+        title: _title(color ?? scheme.onSurface),
         subtitle: subtitle == null ? null : Text(tr(subtitle!), maxLines: 2),
         leading: leading,
         trailing: trailing ?? (onTap != null && !destructive ? const CupertinoListTileChevron() : null),
@@ -97,7 +109,7 @@ class Tile extends StatelessWidget {
       );
     }
     return ListTile(
-      title: Text(tr(title), style: TextStyle(color: color)),
+      title: _title(color),
       subtitle: subtitle == null ? null : Text(tr(subtitle!)),
       leading: leading,
       trailing: trailing,

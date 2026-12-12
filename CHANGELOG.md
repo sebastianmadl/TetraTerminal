@@ -9,6 +9,12 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.18 (2026-12-12)
+
+- Hytera PDC680: implementation finished. The big PTT key, microphone, knob
+  and status LED and the SOS key are now set up together as one complete
+  radio profile.
+
 ## 1.9.17 (2026-12-10)
 
 - Hytera PDC680 SOS key: a long press on the radio switches SOS on, and

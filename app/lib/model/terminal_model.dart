@@ -960,6 +960,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         allowPreemption: settings.allowPreemption,
         insecureTls: settings.insecureTls,
         basestation: settings.basestation,
+        userAgent: settings.active.userAgent.trim().isEmpty ? null : settings.active.userAgent.trim(),
         homeMcc: settings.homeMcc,
         homeMnc: settings.homeMnc,
         groupNetworks: _groupNetworks,
@@ -1047,6 +1048,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
           password: p.controlUsername.isEmpty && p.controlPassword.isEmpty ? p.password : p.controlPassword,
           issi: p.issi,
           groups: [for (final t in p.talkgroups.where((t) => t.dgna)) DgnaGroupInfo(gssi: t.gssi, mnemonic: t.name, attachmentMode: t.dgnaMode)],
+          userAgent: p.userAgent.trim().isEmpty ? null : p.userAgent.trim(),
         ),
       );
     } catch (e) {

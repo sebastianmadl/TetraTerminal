@@ -25,6 +25,12 @@
 
 ## What's new
 
+### 1.9.18 (2026-12-12)
+
+- Hytera PDC680: implementation finished. The big PTT key, microphone, knob
+  and status LED and the SOS key now work together as one complete radio
+  profile.
+
 ### 1.9.17 (2026-12-10)
 
 - Hytera PDC680: a long press of the SOS key switches SOS (the radio
@@ -38,13 +44,6 @@
 
 - Scan priorities High / Normal / Low per talkgroup: a call on a higher
   group takes over from a lower one.
-
-### 1.9.15 (2026-12-10)
-
-- Android: contacts can be edited and deleted on small PoC screens again
-  (the menu was cut off).
-- Talkgroup menu uses the whole screen down to the tab bar when the list
-  is long (more groups visible on a PoC radio).
 
 ## What it does
 

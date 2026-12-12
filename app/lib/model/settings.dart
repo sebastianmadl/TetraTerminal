@@ -84,6 +84,7 @@ class ConnectionProfile {
     this.homeMcc = 0,
     this.homeMnc = 0,
     this.externalPrefix = '',
+    this.userAgent = '',
     List<Talkgroup>? talkgroups,
     this.selectedGssi,
   }) : talkgroups = talkgroups ?? [];
@@ -122,6 +123,11 @@ class ConnectionProfile {
 
   /// Digits the server's SIP route expects before an outside number (e.g. "9"). Empty = none.
   String externalPrefix;
+
+  /// Optional `User-Agent` override, for testing against your own server (e.g.
+  /// a User-Agent allow/deny list). Empty = the normal `TetraTerminal/<ver>`.
+  String userAgent;
+
   List<Talkgroup> talkgroups;
   int? selectedGssi;
 
@@ -158,6 +164,7 @@ class ConnectionProfile {
         'homeMcc': homeMcc,
         'homeMnc': homeMnc,
         'externalPrefix': externalPrefix,
+        'userAgent': userAgent,
         'talkgroups': talkgroups.map((t) => t.toJson()).toList(),
         'selectedGssi': selectedGssi,
         'sosGssi': sosGssi,
@@ -178,6 +185,7 @@ class ConnectionProfile {
         homeMcc: j['homeMcc'] ?? 0,
         homeMnc: j['homeMnc'] ?? 0,
         externalPrefix: j['externalPrefix'] ?? '',
+        userAgent: j['userAgent'] ?? '',
         talkgroups: ((j['talkgroups'] as List?) ?? []).map((e) => Talkgroup.fromJson(e as Map<String, dynamic>)).toList(),
         selectedGssi: j['selectedGssi'],
       )..sosGssi = j['sosGssi'];

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../model/settings.dart';
 import '../model/terminal_model.dart';
+import '../services/version.dart';
 import '../ui/adaptive.dart';
 import '../ui/l10n.dart';
 import '../ui/theme.dart';
@@ -12,6 +15,39 @@ const tpcWarning =
     'For use on private Brew servers. Do not connect to the TetraPack core directly: '
     'apps are not wanted there, and transmitting may get your account blocked.';
 
+/// Unlock PIN for the hidden per-server User-Agent field. This is obscurity,
+/// not real protection: the PIN ships inside the app and can be read back from
+/// the binary.
+const _advancedUnlockPin = '0815';
+
+/// Asks for the unlock PIN (after a 5 s press on the sheet title). Returns true
+/// only when [_advancedUnlockPin] is entered.
+Future<bool> _askUnlockPin(BuildContext context) async {
+  final ctrl = TextEditingController();
+  final ok = await showAdaptiveDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog.adaptive(
+      title: const Text('PIN'),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        obscureText: true,
+        keyboardType: TextInputType.number,
+        maxLength: 4,
+        decoration: const InputDecoration(hintText: '····', counterText: ''),
+        onSubmitted: (_) => Navigator.pop(ctx, true),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Tx('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Tx('OK')),
+      ],
+    ),
+  );
+  final pass = ok == true && ctrl.text == _advancedUnlockPin;
+  ctrl.dispose();
+  return pass;
+}
+
 /// Add or edit a connection profile in a sheet (Cancel · Title · Save).
 /// Edits a copy, so Cancel leaves the profile as it was.
 Future<void> editProfile(BuildContext context, TerminalModel m, ConnectionProfile? existing) async {
@@ -19,6 +55,12 @@ Future<void> editProfile(BuildContext context, TerminalModel m, ConnectionProfil
   final p = existing?.copy() ?? ConnectionProfile(id: m.settings.newProfileId(), serverUrl: 'https://');
   final form = GlobalKey<FormState>();
   String? number(String? v) => (v ?? '').isEmpty || int.tryParse(v!) != null ? null : tr('Number');
+
+  // The User-Agent override is a server-testing aid, kept out of sight. It only
+  // appears after a 5 s press on the title and the right unlock word, so a
+  // normal user never stumbles onto it.
+  bool showAdvanced = false;
+  Timer? holdTimer;
 
   final saved = await showModalBottomSheet<String>(
     context: context,
@@ -39,8 +81,20 @@ Future<void> editProfile(BuildContext context, TerminalModel m, ConnectionProfil
               child: Row(children: [
                 TextButton(onPressed: () => Navigator.pop(ctx), child: const Tx('Cancel')),
                 Expanded(
-                  child: Text(tr(isNew ? 'New connection' : 'Edit connection'),
-                      textAlign: TextAlign.center, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (_) {
+                      if (showAdvanced) return;
+                      holdTimer?.cancel();
+                      holdTimer = Timer(const Duration(seconds: 5), () async {
+                        if (await _askUnlockPin(ctx)) setState(() => showAdvanced = true);
+                      });
+                    },
+                    onTapUp: (_) => holdTimer?.cancel(),
+                    onTapCancel: () => holdTimer?.cancel(),
+                    child: Text(tr(isNew ? 'New connection' : 'Edit connection'),
+                        textAlign: TextAlign.center, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  ),
                 ),
                 TextButton(
                   onPressed: () {
@@ -113,6 +167,21 @@ Future<void> editProfile(BuildContext context, TerminalModel m, ConnectionProfil
                       ),
                     ],
                   ),
+                  if (showAdvanced)
+                    Section(
+                      header: 'Advanced',
+                      footer: 'User-Agent sent on login. Leave empty for the normal one. '
+                          'For testing against your own server only.',
+                      children: [
+                        FieldRow(
+                          label: 'User-Agent',
+                          translate: false,
+                          initial: p.userAgent,
+                          hint: 'TetraTerminal/$appVersion',
+                          onChanged: (v) => p.userAgent = v.trim(),
+                        ),
+                      ],
+                    ),
                   if (!isNew && m.settings.profiles.length > 1)
                     Section(children: [
                       Tile(title: 'Delete connection', destructive: true, onTap: () => Navigator.pop(ctx, 'delete')),
@@ -169,6 +238,10 @@ class ProfileRow extends StatelessWidget {
     return Tile(
       leading: Icon(active ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle, color: active ? scheme.primary : scheme.outline),
       title: p.displayName,
+      // Orange dot: this server uses a custom User-Agent (hidden testing field).
+      titleBadge: p.userAgent.trim().isEmpty
+          ? null
+          : Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFFF9500), shape: BoxShape.circle)),
       subtitle: [if (p.issi > 0) 'ISSI ${p.issi}', if (p.talkgroups.isNotEmpty) tr('{0} groups', [p.talkgroups.length])].join(' · '),
       trailing: IconButton(
         tooltip: tr('Edit {0}', [p.displayName]),
