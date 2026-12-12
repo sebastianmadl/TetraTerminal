@@ -137,6 +137,11 @@ pub struct CallEngine {
     /// left the group), and then sends no new GROUP_TX when we affiliate.
     /// Affiliating to the group takes the call over (late entry).
     dormant: BTreeMap<u32, GroupActivity>,
+    /// A call someone else began on the group we are transmitting to. A
+    /// second GROUP_TX on a group is not a pre-emption (a server that takes
+    /// our floor ends our call with a GROUP_IDLE for our own id), so we keep
+    /// transmitting and hear this call once ours has ended, if it still runs.
+    waiting: Option<GroupActivity>,
     /// Scan priority per talkgroup (see [`SCAN_HIGH`]); groups not listed are
     /// [`SCAN_NORMAL`]. The selected group always counts as high.
     scan_rank: BTreeMap<u32, u8>,
@@ -158,7 +163,7 @@ pub const LEFT_GROUP_HOLD: Duration = Duration::from_secs(15);
 
 impl CallEngine {
     pub fn new(cfg: CallConfig) -> Self {
-        Self { cfg, selected_group: None, groups: Vec::new(), activity: BTreeMap::new(), private: None, tx: None, focus: None, left: None, dormant: BTreeMap::new(), scan_rank: BTreeMap::new() }
+        Self { cfg, selected_group: None, groups: Vec::new(), activity: BTreeMap::new(), private: None, tx: None, focus: None, left: None, dormant: BTreeMap::new(), waiting: None, scan_rank: BTreeMap::new() }
     }
 
     pub fn issi(&self) -> u32 {
@@ -338,6 +343,7 @@ impl CallEngine {
                     self.activity.remove(&gssi);
                 }
                 out.push(Output::Event(CallEvent::TxEnded { id, preempted: false }));
+                self.resume_waiting(&mut out);
             }
             Some(Tx::Private { id }) => {
                 out.push(Output::Send(p::build_grant(p::CALL_SIMPLEX_IDLE, &id, 0, 0)));
@@ -460,7 +466,19 @@ impl CallEngine {
             out.push(Output::Send(p::build_cause(p::CALL_GROUP_IDLE, &id, cause::PRE_EMPTIVE_USE)));
             self.activity.remove(&gssi);
             out.push(Output::Event(CallEvent::TxEnded { id, preempted: true }));
+            self.resume_waiting(out);
         }
+    }
+
+    /// Our group transmission is over: the call that began on that group
+    /// meanwhile (see `waiting`) is heard from here on, if it still runs.
+    fn resume_waiting(&mut self, out: &mut Vec<Output>) {
+        let Some(a) = self.waiting.take() else { return };
+        if a.last_seen.elapsed() > RX_STALE || self.activity.contains_key(&a.gssi) || !self.groups.contains(&a.gssi) {
+            return;
+        }
+        out.push(Output::Event(CallEvent::GroupTxStarted { gssi: a.gssi, talker: a.talker, talker_name: a.talker_name.clone(), priority: a.priority, id: a.id }));
+        self.activity.insert(a.gssi, a);
     }
 
     // ───────────────────────── network input ─────────────────────────
@@ -470,7 +488,7 @@ impl CallEngine {
         match msg {
             Message::CallControl { state, id, payload } => self.on_call_control(*state, *id, payload, &mut out),
             Message::Frame { kind: p::FRAME_TRAFFIC_CHANNEL, id, .. } => {
-                for a in self.activity.values_mut().chain(self.dormant.values_mut()) {
+                for a in self.activity.values_mut().chain(self.dormant.values_mut()).chain(self.waiting.iter_mut()) {
                     if a.id == *id {
                         a.last_seen = Instant::now();
                     }
@@ -495,10 +513,14 @@ impl CallEngine {
                             self.activity.remove(&gssi);
                         }
                         out.push(Output::Event(CallEvent::TxEnded { id: my, preempted: true }));
+                        self.resume_waiting(out);
                         self.refocus(out);
                         return;
                     }
                 self.dormant.retain(|_, a| a.id != id);
+                if self.waiting.as_ref().is_some_and(|a| a.id == id) {
+                    self.waiting = None;
+                }
                 if let Some((&gssi, _)) = self.activity.iter().find(|(_, a)| a.id == id) {
                     self.activity.remove(&gssi);
                     out.push(Output::Event(CallEvent::GroupTxEnded { gssi, id, cause: c }));
@@ -533,13 +555,6 @@ impl CallEngine {
         if self.can_preempt(g.priority, self.busy_priority().unwrap_or(0)) && self.busy_priority().is_some() {
             self.preempt_local(out);
         }
-        // A new talker on a group we are transmitting to has taken the floor.
-        if let Some(Tx::Group { id: my, gssi }) = &self.tx
-            && *gssi == g.destination && *my != id {
-                let my = *my;
-                self.tx = None;
-                out.push(Output::Event(CallEvent::TxEnded { id: my, preempted: true }));
-            }
         let a = GroupActivity {
             id,
             gssi: g.destination,
@@ -548,6 +563,25 @@ impl CallEngine {
             priority: g.priority,
             last_seen: Instant::now(),
         };
+        // Someone else keyed up on the group we are transmitting to. With the
+        // same or a lower priority that does not end our transmission: the
+        // other call waits its turn. A higher priority takes the floor: we
+        // give way, and end our call with its GROUP_IDLE first. Either way
+        // every GROUP_TX of ours gets its GROUP_IDLE.
+        if let Some(Tx::Group { id: my, gssi }) = &self.tx
+            && *gssi == g.destination && *my != id {
+                let (my, gssi) = (*my, *gssi);
+                let mine = self.activity.get(&gssi).filter(|a| a.id == my).map_or(self.cfg.default_priority, |a| a.priority);
+                if g.priority <= mine {
+                    self.waiting = Some(a);
+                    return;
+                }
+                self.tx = None;
+                self.waiting = None;
+                out.push(Output::Send(p::build_cause(p::CALL_GROUP_IDLE, &my, cause::PRE_EMPTIVE_USE)));
+                self.activity.remove(&gssi);
+                out.push(Output::Event(CallEvent::TxEnded { id: my, preempted: true }));
+            }
         if let Some(old) = self.activity.insert(g.destination, a)
             && old.id != id {
                 out.push(Output::Event(CallEvent::GroupTxEnded { gssi: old.gssi, id: old.id, cause: cause::PRE_EMPTIVE_USE }));
@@ -661,6 +695,9 @@ impl CallEngine {
             out.push(Output::Event(CallEvent::GroupTxEnded { gssi, id, cause: cause::EXPIRY_OF_TIMER }));
         }
         self.dormant.retain(|_, a| now.duration_since(a.last_seen) <= RX_STALE);
+        if self.waiting.as_ref().is_some_and(|a| now.duration_since(a.last_seen) > RX_STALE) {
+            self.waiting = None;
+        }
         if !out.is_empty() {
             self.refocus(&mut out);
         }
@@ -784,6 +821,116 @@ mod tests {
         let out = e.ptt_press(None, Some(200));
         let Message::CallControl { payload: CallPayload::Group(g), .. } = &sent(&out)[0] else { panic!() };
         assert_eq!(g.priority, PRIORITY_EMERGENCY);
+    }
+
+    /// The GROUP_IDLE messages in `out`: (call id, cause).
+    fn idles(out: &[Output]) -> Vec<(Uuid, u8)> {
+        sent(out)
+            .iter()
+            .filter_map(|m| match m {
+                Message::CallControl { state: p::CALL_GROUP_IDLE, id, payload: CallPayload::Cause(c) } => Some((*id, *c)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    // Server log 2026-12-12: a radio keyed up on the group 1.6 s into our
+    // transmission; we dropped our call without a GROUP_IDLE and the server
+    // kept it "talking" for 60 s.
+    #[test]
+    fn another_talker_on_our_group_does_not_end_our_transmission() {
+        let mut e = engine();
+        e.ptt_press(None, None);
+        let my = e.tx_call().unwrap();
+        let other = Uuid::new_v4();
+        let out = e.on_message(&group_tx(other, PEER, TG, 0));
+        assert!(out.is_empty(), "no pre-emption, nothing ends, nothing is sent: {out:?}");
+        assert_eq!(e.tx_call(), Some(my));
+        assert_eq!(e.focus(), None, "nothing is played while we transmit");
+
+        // Our GROUP_TX is ended by our own GROUP_IDLE, same id; the other
+        // call, still running, is heard from here on.
+        let out = e.ptt_release();
+        assert_eq!(idles(&out), vec![(my, cause::NOT_DEFINED)]);
+        assert!(out.contains(&Output::Event(CallEvent::TxEnded { id: my, preempted: false })));
+        assert!(out.iter().any(|o| matches!(o, Output::Event(CallEvent::GroupTxStarted { id, talker: PEER, .. }) if *id == other)));
+        assert_eq!(e.focus(), Some(other));
+    }
+
+    #[test]
+    fn the_same_priority_does_not_take_our_floor_a_higher_one_does() {
+        // Ours is 1 (default). Same priority: we stay.
+        let mut e = engine();
+        e.ptt_press(None, None);
+        let my = e.tx_call().unwrap();
+        let out = e.on_message(&group_tx(Uuid::new_v4(), PEER, TG, 1));
+        assert!(out.is_empty(), "{out:?}");
+        assert_eq!(e.tx_call(), Some(my));
+
+        // Higher, also below the pre-emptive range (12..=15): we give way,
+        // our call is ended with its GROUP_IDLE first, the other is heard.
+        let higher = Uuid::new_v4();
+        let out = e.on_message(&group_tx(higher, PEER, TG, 2));
+        assert_eq!(idles(&out), vec![(my, cause::PRE_EMPTIVE_USE)]);
+        assert!(out.contains(&Output::Event(CallEvent::TxEnded { id: my, preempted: true })));
+        assert!(!out.iter().any(|o| matches!(o, Output::Event(CallEvent::GroupTxEnded { .. }))), "our own call is no heard call that ends");
+        assert_eq!(e.tx_call(), None);
+        assert_eq!(e.focus(), Some(higher));
+        assert!(idles(&e.ptt_release()).is_empty(), "ended once, not twice");
+
+        // The priority of this transmission counts, not the default one.
+        let mut e = engine();
+        e.ptt_press(None, Some(5));
+        let my = e.tx_call().unwrap();
+        assert!(e.on_message(&group_tx(Uuid::new_v4(), PEER, TG, 5)).is_empty());
+        assert_eq!(e.tx_call(), Some(my));
+        let out = e.on_message(&group_tx(Uuid::new_v4(), PEER, TG, 6));
+        assert_eq!(idles(&out), vec![(my, cause::PRE_EMPTIVE_USE)]);
+    }
+
+    #[test]
+    fn another_talker_that_ended_meanwhile_is_not_heard_afterwards() {
+        let mut e = engine();
+        e.ptt_press(None, None);
+        let my = e.tx_call().unwrap();
+        let other = Uuid::new_v4();
+        e.on_message(&group_tx(other, PEER, TG, 0));
+        // Its end changes nothing about our own call.
+        let out = e.on_message(&cc(p::CALL_GROUP_IDLE, other, CallPayload::Cause(0)));
+        assert!(out.is_empty(), "{out:?}");
+        assert_eq!(e.tx_call(), Some(my));
+        let out = e.ptt_release();
+        assert_eq!(idles(&out), vec![(my, cause::NOT_DEFINED)]);
+        assert!(!out.iter().any(|o| matches!(o, Output::Event(CallEvent::GroupTxStarted { .. }))));
+        assert_eq!(e.focus(), None);
+    }
+
+    #[test]
+    fn a_pre_emptive_talker_on_our_group_ends_our_transmission_with_group_idle() {
+        let mut e = engine();
+        e.ptt_press(None, None);
+        let my = e.tx_call().unwrap();
+        let em = Uuid::new_v4();
+        let out = e.on_message(&group_tx(em, PEER, TG, 15));
+        assert_eq!(idles(&out), vec![(my, cause::PRE_EMPTIVE_USE)]);
+        assert!(out.contains(&Output::Event(CallEvent::TxEnded { id: my, preempted: true })));
+        assert_eq!(e.tx_call(), None);
+        assert_eq!(e.focus(), Some(em));
+        // Nothing left to end on release.
+        assert!(idles(&e.ptt_release()).is_empty());
+    }
+
+    #[test]
+    fn the_server_ending_our_call_hands_over_to_the_talker_who_waited() {
+        let mut e = engine();
+        e.ptt_press(None, None);
+        let my = e.tx_call().unwrap();
+        let other = Uuid::new_v4();
+        e.on_message(&group_tx(other, PEER, TG, 0));
+        let out = e.on_message(&cc(p::CALL_GROUP_IDLE, my, CallPayload::Cause(cause::PRE_EMPTIVE_USE)));
+        assert!(idles(&out).is_empty(), "the server ended it: no GROUP_IDLE from us");
+        assert!(out.contains(&Output::Event(CallEvent::TxEnded { id: my, preempted: true })));
+        assert_eq!(e.focus(), Some(other));
     }
 
     #[test]

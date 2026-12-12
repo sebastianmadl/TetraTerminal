@@ -25,6 +25,11 @@
 
 ## What's new
 
+### 1.9.20 (2026-12-12)
+
+- Fix: another radio keying up while you transmit only takes over with a
+  higher priority, and every group call is ended properly at the server.
+
 ### 1.9.19 (2026-12-12)
 
 - Replay: hear the last 1 to 10 group transmissions again (Settings ›
@@ -37,15 +42,6 @@
 - Hytera PDC680: implementation finished. The big PTT key, microphone, knob
   and status LED and the SOS key now work together as one complete radio
   profile.
-
-### 1.9.17 (2026-12-10)
-
-- Hytera PDC680: a long press of the SOS key switches SOS (the radio
-  reports the key only when it is let go). Status LED flashes as short as
-  set (50 ms seen on the radio).
-- PDC680 knob: pressing it back to volume on the radio works whatever key
-  300 was set to.
-- "Last key seen" lists the last few keys, one per line, with their timing.
 
 ## What it does
 

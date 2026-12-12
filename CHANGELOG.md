@@ -9,6 +9,23 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.20 (2026-12-12)
+
+- Group call left open at the server: when another radio keyed up on the
+  talkgroup while the app was transmitting, the app dropped its own
+  transmission, showed "pre-empted by a higher priority call" and never
+  sent the call end (`GROUP_IDLE`) for it, so the server kept the call as
+  "talking" for 60 seconds (server log of 2026-12-12, two of twelve
+  calls). Now the priority decides: against a talker of the same or a
+  lower priority the app keeps transmitting until PTT is let go and ends
+  its call with its own `GROUP_IDLE`; the other talker is heard afterwards
+  if still on air. A talker of a higher priority takes the floor: the app
+  gives way and sends the `GROUP_IDLE` for its call first. The server
+  ending the app's call is followed as before.
+  *(not yet verified on a device)*
+- Disconnecting while transmitting or in a private call: the transmission
+  and the call are ended before the app deregisters.
+
 ## 1.9.19 (2026-12-12)
 
 - Replay: Settings › Audio › Replay keeps the last 1 to 10 group

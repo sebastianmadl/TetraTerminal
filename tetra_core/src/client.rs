@@ -769,6 +769,12 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
                 },
                 c = cmds.recv() => match c {
                     None | Some(Command::Shutdown) => {
+                        // Leave nothing open at the server: a call of ours
+                        // and a transmission end before we deregister.
+                        let o = s.engine.hangup();
+                        s.apply(o);
+                        let o = s.engine.ptt_release();
+                        s.apply(o);
                         s.out.push(p::build_subscriber(p::SUB_DEREGISTER, s.cfg.issi, &[]));
                         let _ = flush(&mut ws, &mut s).await;
                         let _ = ws.close(None).await;
