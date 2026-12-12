@@ -13,6 +13,7 @@ import '../ui/level_meter.dart';
 import '../ui/theme.dart';
 import 'connection_ui.dart';
 import 'home_screen.dart';
+import 'replay_ui.dart';
 
 /// The radio: who is on air, the levels, the group, who talked last, and PTT
 /// in the thumb zone. Groups are added and edited under Contacts > Groups.
@@ -363,9 +364,16 @@ class LastTalkers extends StatelessWidget {
     const tabular = [FontFeature.tabularFigures()];
     final dim = TextStyle(fontSize: 13, color: scheme.onSurfaceVariant, fontFeatures: tabular);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(Tokens.gutter + 4, 18, Tokens.gutter + 4, 8),
-        child: Tx('LAST TALKERS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: .6, color: scheme.onSurfaceVariant)),
+      SizedBox(
+        height: headerHeight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Tokens.gutter + 4, 18, Tokens.gutter, 8),
+          child: Row(children: [
+            Expanded(child: Tx('LAST TALKERS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: .6, color: scheme.onSurfaceVariant))),
+            // Settings › Audio › Replay on: the kept transmissions, to hear again.
+            if (m.replay.enabled) ReplayButton(count: m.replay.clips.length),
+          ]),
+        ),
       ),
       _Card(
         child: rows.isEmpty
@@ -618,4 +626,36 @@ Future<void> editTalkgroup(BuildContext context, TerminalModel m, Talkgroup? exi
     m.settings.talkgroups.add(Talkgroup(g, label, mcc: net.$1, mnc: net.$2, scanPriority: prio));
   }
   await m.saveTalkgroups();
+}
+
+/// Opens the replay list; shows how many transmissions are kept, and that
+/// one is playing.
+class ReplayButton extends StatelessWidget {
+  const ReplayButton({super.key, required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.watch<TerminalModel>();
+    final scheme = Theme.of(context).colorScheme;
+    final playing = m.replaying != null;
+    final color = count == 0 ? scheme.outline : scheme.primary;
+    return Semantics(
+      button: true,
+      label: tr('Replay'),
+      child: InkWell(
+        key: const ValueKey('replay-button'),
+        borderRadius: BorderRadius.circular(9),
+        onTap: () => showReplaySheet(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(playing ? CupertinoIcons.speaker_2_fill : CupertinoIcons.arrow_counterclockwise, size: 14, color: color),
+            const SizedBox(width: 4),
+            Text('${tr('REPLAY')}${count > 0 ? ' · $count' : ''}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: .6, color: color)),
+          ]),
+        ),
+      ),
+    );
+  }
 }

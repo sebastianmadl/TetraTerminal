@@ -9,6 +9,27 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.19 (2026-12-12)
+
+- Replay: Settings › Audio › Replay keeps the last 1 to 10 group
+  transmissions you heard (off by default). The oldest is replaced by the
+  next one. On the radio screen "Replay" next to "Last talkers" opens the
+  list; a tap plays a transmission again, a second tap stops it. Live
+  audio and PTT always go first and stop a replay; while a call is heard a
+  replay is refused. Kept in memory only, never written to storage, up to
+  3 minutes per transmission. Recording costs no CPU work: the decoded
+  frames are kept as they are, and with replay off nothing is kept.
+  Private calls and your own transmissions are not kept.
+  *(not yet verified on a device)*
+- Very small screens (2.4" PoC radios such as the Hiroyasu, about
+  240 x 320): the keypad no longer runs under the navigation bar. On such
+  a screen its layout follows the room there is: flat keys a third of the
+  screen wide share the height that is left, TETRA / Phone is one button
+  beside the number, the call options are the icon next to it. The PTT
+  button on the radio screen shrinks to fit between loudspeaker and SOS,
+  and the status card keeps the group name readable. Phones and the larger
+  PoC radios look as before. *(not yet verified on a device)*
+
 ## 1.9.18 (2026-12-12)
 
 - Hytera PDC680: implementation finished. The big PTT key, microphone, knob

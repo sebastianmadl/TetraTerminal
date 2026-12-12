@@ -18,6 +18,7 @@ import '../services/live_status.dart';
 import '../ui/l10n.dart';
 import '../services/location_service.dart';
 import '../services/ptt_input.dart';
+import '../services/replay.dart';
 import '../services/tx_capture_store.dart';
 import '../src/rust/api.dart';
 import 'contacts.dart';
@@ -166,6 +167,17 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   bool _callMuted = false;
   final contacts = ContactBook();
   final callLog = CallLog();
+
+  /// The last received group transmissions, to hear them again (Settings ›
+  /// Audio › Replay). Memory only.
+  final replay = ReplayBuffer();
+
+  /// The clip being replayed, and how far (0..1) for the replay sheet. The
+  /// progress has its own listeners so playing never rebuilds the screens.
+  ReplayClip? replaying;
+  final replayProgress = ValueNotifier<double>(0);
+  Timer? _replayTimer;
+  int _replayFrame = 0;
   /// Open call log entries by call id, to set the duration when they end.
   final Map<String, CallLogEntry> _openLog = {};
   DateTime? _privateConnectedAt;
@@ -691,6 +703,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
       unawaited(settings.save());
     };
     audio.captureTx = settings.txCapture;
+    replay.capacity = settings.replayCount;
     audio.noiseSuppression = settings.noiseSuppression;
     audio.rxLevel = settings.rxLevel;
     audio.rxGainDb = settings.rxGainDb;
@@ -1114,7 +1127,11 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
   void _handle(AppEvent e) {
     switch (e) {
       case AppEvent_Audio(:final callId, :final pcm):
-        if (callId == focusCallId) audio.play(pcm);
+        if (callId != focusCallId) return;
+        // Live traffic goes first: a replay stops.
+        if (replaying != null) stopReplay();
+        audio.play(pcm);
+        if (replay.enabled) replay.audio(callId, pcm);
         return; // no rebuild per audio frame
       case AppEvent_Connecting():
         link = LinkState.connecting;
@@ -1135,14 +1152,17 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
         groupActivity.clear();
         _endScanHold();
         _closeLog();
+        replay.endAll();
       case AppEvent_GroupTxStarted(:final gssi, :final talker, :final talkerName, :final priority, :final callId):
         groupActivity[gssi] = GroupCallState(gssi, talker, talkerName, priority, callId);
         _logStart(callId, CallLogEntry(time: DateTime.now(), issi: talker, kind: CallKind.groupHeard, gssi: gssi, groupName: _groupName(gssi), sentName: talkerName, emergency: priority >= 15));
+        replay.started(ReplayClip(callId: callId, gssi: gssi, talker: talker, talkerName: talkerName, groupName: _groupName(gssi), emergency: priority >= 15));
         _trackScan();
       case AppEvent_GroupTxEnded(:final gssi, :final callId):
         if (groupActivity[gssi]?.callId == callId) groupActivity.remove(gssi);
         _trackScan();
         _logEnd(callId);
+        replay.ended(callId);
       case AppEvent_TxGranted(:final callId):
         _sosKeyed = _sosAsked;
         _sosAsked = false;
@@ -1399,11 +1419,72 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
 
   // ───────── actions ─────────
 
+  /// Replays a kept transmission through the receive chain. Refused while
+  /// the channel is busy (a call heard, own transmission, private call); any
+  /// live audio or PTT stops it. Fed a few frames ahead on a slow timer, so
+  /// a replay costs no more than a live call.
+  bool playReplay(ReplayClip clip) {
+    if (heard != null || transmitting || privateCall != null || sosActive) {
+      toast = tr('Channel busy: replay after the call');
+      notifyListeners();
+      return false;
+    }
+    _replayTimer?.cancel();
+    replaying = clip;
+    _replayFrame = 0;
+    _replayEndsAt = null;
+    replayProgress.value = 0;
+    _replayTimer = Timer.periodic(replayTick, (_) => _replayFeed());
+    _replayFeed();
+    notifyListeners();
+    return true;
+  }
+
+  /// Feed interval of a replay; each tick tops the player up to [replayAhead].
+  static const replayTick = Duration(milliseconds: 120);
+  static const replayAhead = AudioIO.sampleRate * 3 ~/ 10; // 300 ms
+
+  void _replayFeed() {
+    final c = replaying;
+    if (c == null) return;
+    final now = DateTime.now();
+    if (_replayFrame < c.frames.length) {
+      while (_replayFrame < c.frames.length && audio.queuedSamples < replayAhead) {
+        audio.play(c.frames[_replayFrame++]);
+      }
+      replayProgress.value = _replayFrame / c.frames.length;
+      // All fed: done once the player has played what it holds.
+      if (_replayFrame >= c.frames.length) _replayEndsAt = now.add(Duration(microseconds: audio.queuedSamples * 1000000 ~/ AudioIO.sampleRate));
+    } else if (!now.isBefore(_replayEndsAt ?? now)) {
+      stopReplay();
+    }
+  }
+
+  DateTime? _replayEndsAt;
+
+  void stopReplay() {
+    _replayTimer?.cancel();
+    _replayTimer = null;
+    if (replaying == null) return;
+    replaying = null;
+    replayProgress.value = 0;
+    notifyListeners();
+  }
+
+  /// Settings › Audio › Replay: 0 (off) or how many transmissions to keep.
+  void setReplayCount(int n) {
+    settings.replayCount = n.clamp(0, ReplayBuffer.maxClips);
+    replay.capacity = settings.replayCount;
+    if (n == 0) stopReplay();
+    notifyListeners(); // saved when the settings page is left
+  }
+
   /// Where PTT press and release go instead of the server (tests).
   @visibleForTesting
   void Function(bool pressed, int? group, int? priority)? pttSink;
 
   void _ptt(bool pressed, {int? group, int? priority}) {
+    if (pressed && replaying != null) stopReplay();
     final sink = pttSink;
     if (sink != null) return sink(pressed, group, priority);
     _client?.ptt(pressed: pressed, group: group, priority: priority);
@@ -1816,6 +1897,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     audio.micGainDb = s.micGainDb;
     audio.txAutoLevel = s.micAuto;
     audio.captureTx = s.txCapture;
+    replay.capacity = s.replayCount;
     audio.noiseSuppression = s.noiseSuppression;
     audio.rxLevel = s.rxLevel;
     audio.rxGainDb = s.rxGainDb;
@@ -1836,6 +1918,7 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     _ledStartTimer?.cancel();
     _sosHoldTimer?.cancel();
     _sosRetryTimer?.cancel();
+    _replayTimer?.cancel();
     _stopPttInput();
     _pocSub?.cancel();
     PocPtt.stop();

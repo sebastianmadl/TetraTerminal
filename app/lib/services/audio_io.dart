@@ -440,6 +440,9 @@ class AudioIO {
     FlutterPcmSound.feed(PcmArrayInt16.fromList(pcm));
   }
 
+  /// Samples still queued in the player (estimate, see [PlayoutQueue]).
+  int get queuedSamples => _queue.queuedSamples();
+
   /// Plays one decoded Brew frame (480 samples = 60 ms).
   void play(Int16List pcm) {
     if (!_playerReady) return;

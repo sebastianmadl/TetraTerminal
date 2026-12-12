@@ -250,6 +250,10 @@ class Settings {
   /// Diagnostics: save each transmission's microphone audio as WAV files.
   bool txCapture = false;
 
+  /// Replay: how many received group transmissions are kept to hear again
+  /// (0 = off, up to 10). Memory only.
+  int replayCount = 0;
+
   /// Suppress background noise in own transmissions.
   bool noiseSuppression = false;
 
@@ -501,6 +505,7 @@ class Settings {
       ..micGainDb = (j['micGainDb'] as num?)?.toDouble() ?? 0
       ..micAuto = j['micAuto'] ?? true
       ..txCapture = j['txCapture'] ?? false
+      ..replayCount = ((j['replayCount'] ?? 0) as int).clamp(0, 10)
       ..noiseSuppression = j['noiseSuppression'] ?? false
       ..rxLevel = j['rxLevel'] ?? true
       ..rxGainDb = (j['rxGainDb'] as num?)?.toDouble() ?? 0
@@ -597,6 +602,7 @@ class Settings {
         'micGainDb': micGainDb,
         'micAuto': micAuto,
         'txCapture': txCapture,
+        'replayCount': replayCount,
         'noiseSuppression': noiseSuppression,
         'rxLevel': rxLevel,
         'rxGainDb': rxGainDb,

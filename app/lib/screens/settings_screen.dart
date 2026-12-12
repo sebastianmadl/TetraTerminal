@@ -538,6 +538,24 @@ class AudioSettings extends StatelessWidget {
             ),
           ]),
           Section(
+            header: 'Replay',
+            footer: 'Keeps the last group transmissions you heard, to hear them again from the radio screen. The oldest is replaced by the next one. Kept in memory only, gone when the app is closed.',
+            children: [
+              SliderRow(
+                title: 'Last transmissions',
+                valueLabel: s.replayCount == 0 ? 'Off' : '${s.replayCount}',
+                value: s.replayCount.toDouble(),
+                min: 0,
+                max: 10,
+                divisions: 10,
+                onChanged: (v) {
+                  set(() => s.replayCount = v.round());
+                  m.setReplayCount(v.round());
+                },
+              ),
+            ],
+          ),
+          Section(
             header: 'Advanced',
             footer: 'A larger transmit buffer delays your speech but bridges gaps on a shaky connection. Changing it reconnects when you leave this page.',
             children: [

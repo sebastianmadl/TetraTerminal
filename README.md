@@ -25,6 +25,13 @@
 
 ## What's new
 
+### 1.9.19 (2026-12-12)
+
+- Replay: hear the last 1 to 10 group transmissions again (Settings ›
+  Audio › Replay, off by default). In memory only, the oldest is replaced.
+- Very small screens (2.4" PoC radios): the keypad fits, with flat keys
+  sized to the screen.
+
 ### 1.9.18 (2026-12-12)
 
 - Hytera PDC680: implementation finished. The big PTT key, microphone, knob
@@ -40,11 +47,6 @@
   300 was set to.
 - "Last key seen" lists the last few keys, one per line, with their timing.
 
-### 1.9.16 (2026-12-10)
-
-- Scan priorities High / Normal / Low per talkgroup: a call on a higher
-  group takes over from a lower one.
-
 ## What it does
 
 **Radio**
@@ -53,6 +55,8 @@
 - Talkgroup list with scan. A scanned group is held after the call so PTT
   answers there. Scan priority High / Normal / Low per group: a call on a
   higher group takes over from a lower one.
+- Replay: the last 1 to 10 group transmissions heard, to hear again from the
+  radio screen (off by default, memory only).
 - Emergency call (SOS) as on a real radio: hold the SOS button for two
   seconds (0.5 to 5, as set) and the radio transmits without a break, at the emergency priority
   (15, or 12–14 if you choose so), until SOS is held for two seconds again.

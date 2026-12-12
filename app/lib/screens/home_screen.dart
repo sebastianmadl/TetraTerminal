@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
@@ -393,6 +394,13 @@ class NowCard extends StatelessWidget {
           heard.since,
           CupertinoIcons.waveform,
         ),
+      _ when m.replaying != null => (
+          scheme.secondaryContainer,
+          scheme.onSecondaryContainer,
+          tr('Replay · {0}', [m.nameOf(m.replaying!.talker, sentName: m.replaying!.talkerName)]),
+          null,
+          CupertinoIcons.arrow_counterclockwise,
+        ),
       _ => (scheme.surfaceContainerLow, scheme.onSurface, tr(m.link == LinkState.online ? 'Channel free' : 'Not connected'), null, CupertinoIcons.circle),
     };
     final compact = MediaQuery.sizeOf(context).height < TabPage.compactHeight;
@@ -415,16 +423,20 @@ class NowCard extends StatelessWidget {
                 style: text.headlineSmall?.copyWith(color: fg, fontWeight: FontWeight.w700, letterSpacing: -.3),
               ),
             ),
-            if (tg != null)
+            // Left out on a very narrow screen: the name needs the room.
+            if (tg != null && MediaQuery.sizeOf(context).width >= 300)
               Text('TG ${tg.gssi}', style: text.labelLarge?.copyWith(color: fg.withValues(alpha: .75), fontFeatures: const [FontFeature.tabularFigures()])),
             if (picker) ...[
               const SizedBox(width: 10),
-              Container(
+              Flexible(child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(color: fg.withValues(alpha: m.settings.scanMode ? .16 : .08), borderRadius: BorderRadius.circular(11)),
                 child: Text(m.settings.scanMode ? 'Scan · ${m.settings.talkgroups.where((t) => t.scan).length}' : tr('Scan off'),
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    softWrap: false,
                     style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg.withValues(alpha: m.settings.scanMode ? 1 : .7))),
-              ),
+              )),
               const SizedBox(width: 6),
               Icon(CupertinoIcons.chevron_down, size: 16, color: fg.withValues(alpha: .75)),
             ],
@@ -555,9 +567,10 @@ class _PttButtonState extends State<PttButton> {
     final enabled = online && !listenOnly;
     final tx = m.transmitting;
     final small = widget.compact || MediaQuery.sizeOf(context).height < TabPage.compactHeight;
-    final size = small ? 96.0 : 132.0;
     // Hardware PTT only: a slim row, the screen belongs to the content.
     final slim = !m.showSoftPtt;
+    // Never wider than the room between the two side buttons (2.4" screens).
+    final size = math.min(small ? 96.0 : 132.0, MediaQuery.sizeOf(context).width - 2 * 64 - 2 * Tokens.gutter - 12).clamp(48.0, 132.0);
     final color = !enabled ? scheme.surfaceContainerHigh : (tx ? Tokens.talk : scheme.primary);
 
     final toggle = m.settings.pttToggle;
@@ -614,12 +627,13 @@ class _PttButtonState extends State<PttButton> {
                 ],
               ),
               alignment: Alignment.center,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
+              padding: const EdgeInsets.all(6),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(tx ? CupertinoIcons.mic_fill : (listenOnly ? CupertinoIcons.speaker_2 : CupertinoIcons.mic), size: small ? 30 : 38, color: enabled ? Colors.white : scheme.outline),
                 const SizedBox(height: 4),
                 Text(tr(tx ? 'TALK' : (listenOnly ? 'LISTEN' : 'PTT')),
                     style: TextStyle(fontSize: small ? 15 : 17, fontWeight: FontWeight.w700, letterSpacing: 1.2, color: enabled ? Colors.white : scheme.outline)),
-              ]),
+              ])),
             ),
           ),
         ),

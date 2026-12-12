@@ -23,6 +23,9 @@ class CallsScreen extends StatefulWidget {
 }
 
 class CallsScreenState extends State<CallsScreen> {
+  /// Below this height of the page the keypad is scaled to fit (see build).
+  static const tinyHeight = 440.0;
+
   bool _recents = true;
   String _number = '';
 
@@ -82,7 +85,95 @@ class CallsScreenState extends State<CallsScreen> {
             const LinkPill(),
           ]),
         );
+        if (_recents && box.maxHeight < tinyHeight) {
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+              child: Segments<bool>(items: const {true: 'Recents', false: 'Keypad'}, value: _recents, onChanged: (v) => setState(() => _recents = v)),
+            ),
+            Expanded(child: RecentsList(onCall: openKeypad)),
+          ]);
+        }
         if (_recents) return Column(children: [top, Expanded(child: RecentsList(onCall: openKeypad))]);
+        // A very small screen (2.4" PoC radios, about 240 x 320): nothing has
+        // a fixed size any more. The keys are flat, as wide as a third of the
+        // screen, and share the height that is left, so all of them and the
+        // call button always fit. TETRA / Phone is one small button beside
+        // the number, the connection pill is left to the Radio tab.
+        if (box.maxHeight < tinyHeight) {
+          Widget cell(Widget child) => Expanded(child: Padding(padding: const EdgeInsets.all(2), child: child));
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+            child: Column(key: const ValueKey('keypad-tiny'), children: [
+              Segments<bool>(items: const {true: 'Recents', false: 'Keypad'}, value: _recents, onChanged: (v) => setState(() => _recents = v)),
+              const SizedBox(height: 2),
+              SizedBox(
+                height: 30,
+                child: Row(children: [
+                  _FlatKey(
+                    key: const ValueKey('keypad-mode'),
+                    width: 62,
+                    label: _external ? tr('Phone') : 'TETRA',
+                    fontSize: 12,
+                    color: scheme.primary.withValues(alpha: .22),
+                    onTap: () => setState(() {
+                      _external = !_external;
+                      _number = '';
+                    }),
+                  ),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _number.isEmpty ? tr(_external ? 'Phone number' : 'ISSI') : '${_external && prefix.isNotEmpty ? '$prefix ' : ''}$_number',
+                        maxLines: 1,
+                        style: text.titleMedium?.copyWith(letterSpacing: 1, color: _number.isEmpty ? scheme.outline : scheme.onSurface, fontFeatures: const [FontFeature.tabularFigures()]),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 36,
+                    child: IconButton(padding: EdgeInsets.zero, tooltip: options, onPressed: _options, icon: Icon(CupertinoIcons.slider_horizontal_3, size: 18, color: scheme.primary)),
+                  ),
+                ]),
+              ),
+              if (speed)
+                Text(
+                  favorite == null ? tr('No favourite with this speed dial') : '${favorite.name} · ${favorite.issi}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.labelSmall?.copyWith(color: favorite == null ? scheme.outline : scheme.primary, fontWeight: FontWeight.w600),
+                ),
+              for (final row in const [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['*', '0', '#']])
+                Expanded(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    for (final k in row) cell(_FlatKey(label: k, enabled: _external || _number.isEmpty || RegExp(r'[0-9]').hasMatch(k), onTap: () => _key(k))),
+                  ]),
+                ),
+              Expanded(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  cell(Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(_external ? 'P$_priority' : '${tr(_duplex ? 'Duplex' : 'Simplex')} · P$_priority', style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant))))),
+                  cell(_FlatKey(
+                    key: const ValueKey('keypad-call'),
+                    icon: CupertinoIcons.phone_fill,
+                    semantics: tr('Call'),
+                    color: Tokens.online,
+                    enabled: online && _number.isNotEmpty && !(speed && favorite == null),
+                    onTap: () => _dial(m),
+                  )),
+                  cell(_number.isEmpty
+                      ? const SizedBox()
+                      : _FlatKey(
+                          icon: CupertinoIcons.delete_left,
+                          semantics: tr('Delete'),
+                          color: Colors.transparent,
+                          onTap: () => setState(() => _number = _number.substring(0, _number.length - 1)),
+                        )),
+                ]),
+              ),
+            ]),
+          );
+        }
         return Column(children: [
           top,
           SizedBox(height: compact ? 6 : 10),
@@ -224,6 +315,47 @@ class _Key extends StatelessWidget {
           width: size,
           height: size,
           child: Center(child: Text(k, style: TextStyle(fontSize: size * .42, fontWeight: FontWeight.w400, color: scheme.onSurface.withValues(alpha: enabled ? 1 : .35)))),
+        ),
+      ),
+    );
+  }
+}
+
+/// A flat key that takes the room it is given (very small screens).
+class _FlatKey extends StatelessWidget {
+  const _FlatKey({super.key, this.label, this.icon, this.semantics, required this.onTap, this.enabled = true, this.color, this.width, this.fontSize});
+  final String? label;
+  final IconData? icon;
+  final String? semantics;
+  final VoidCallback onTap;
+  final bool enabled;
+  final Color? color;
+  final double? width;
+  final double? fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = (color == Tokens.online ? Colors.white : scheme.onSurface).withValues(alpha: enabled ? 1 : .35);
+    return Semantics(
+      button: true,
+      label: semantics,
+      child: Material(
+        color: (color ?? scheme.surfaceContainerHigh).withValues(alpha: (color ?? scheme.surfaceContainerHigh).a * (enabled ? 1 : .4)),
+        borderRadius: BorderRadius.circular(9),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          child: SizedBox(
+            width: width,
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: icon != null ? Icon(icon, size: 22, color: fg) : Text(label ?? '', maxLines: 1, style: TextStyle(fontSize: fontSize ?? 20, fontWeight: FontWeight.w500, color: fg)),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -416,8 +548,9 @@ class RecentsList extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final entries = m.callLog.entries;
     if (entries.isEmpty) {
+      // Scrolls where the room is too low for it (very small screens).
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(CupertinoIcons.clock, size: 44, color: scheme.outline),

@@ -890,4 +890,16 @@ const german = <String, String>{
   'scan priority low': 'Scan-Priorität niedrig',
   'A call on a group with higher priority is heard first and takes over from a lower one. The selected group always counts as high.':
       'Ein Ruf auf einer Gruppe mit höherer Priorität wird zuerst gehört und unterbricht einen niedrigeren. Die gewählte Gruppe zählt immer als hoch.',
+  // Replay (1.9.19)
+  'Replay': 'Replay',
+  'REPLAY': 'REPLAY',
+  'Replay · {0}': 'Replay · {0}',
+  'Last transmissions': 'Letzte Durchgänge',
+  'Keeps the last group transmissions you heard, to hear them again from the radio screen. The oldest is replaced by the next one. Kept in memory only, gone when the app is closed.':
+      'Merkt sich die letzten gehörten Gruppendurchgänge, zum Nochmal-Anhören am Funk-Bildschirm. Der älteste wird vom nächsten ersetzt. Nur im Speicher, weg wenn die App beendet wird.',
+  'Nothing kept yet. Heard group transmissions appear here.': 'Noch nichts gemerkt. Gehörte Gruppendurchgänge erscheinen hier.',
+  'The last {0} transmissions are kept, in memory only': 'Die letzten {0} Durchgänge werden gemerkt, nur im Speicher',
+  'Channel busy: replay after the call': 'Kanal belegt: Replay nach dem Ruf',
+  'Play': 'Abspielen',
+  'Stop': 'Stopp',
 };
