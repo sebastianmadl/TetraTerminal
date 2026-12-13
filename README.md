@@ -25,6 +25,11 @@
 
 ## What's new
 
+### 1.9.22 (2026-12-13)
+
+- Status card: the talkgroup name is shown in full where it fits; the group
+  number moved to the "Channel free" line.
+
 ### 1.9.21 (2026-12-13)
 
 - The "Scan" capsule in the status card is green while scan is on and the
@@ -36,13 +41,6 @@
 
 - Fix: another radio keying up while you transmit only takes over with a
   higher priority, and every group call is ended properly at the server.
-
-### 1.9.19 (2026-12-12)
-
-- Replay: hear the last 1 to 10 group transmissions again (Settings ›
-  Audio › Replay, off by default). In memory only, the oldest is replaced.
-- Very small screens (2.4" PoC radios): the keypad fits, with flat keys
-  sized to the screen.
 
 ## What it does
 

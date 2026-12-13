@@ -9,6 +9,13 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.22 (2026-12-13)
+
+- Status card: the talkgroup name has the whole line. The group number
+  sits at the end of the "Channel free" line and is hidden while receiving
+  and sending. The Scan capsule no longer takes half of the line from the
+  name. *(not yet verified on a device)*
+
 ## 1.9.21 (2026-12-13)
 
 - Scan in the status card: with scan on and the channel free the "Scan"

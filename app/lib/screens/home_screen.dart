@@ -423,15 +423,14 @@ class NowCard extends StatelessWidget {
                 style: text.headlineSmall?.copyWith(color: fg, fontWeight: FontWeight.w700, letterSpacing: -.3),
               ),
             ),
-            // Left out on a very narrow screen: the name needs the room.
-            if (tg != null && MediaQuery.sizeOf(context).width >= 300)
-              Text('TG ${tg.gssi}', style: text.labelLarge?.copyWith(color: fg.withValues(alpha: .75), fontFeatures: const [FontFeature.tabularFigures()])),
             if (picker) ...[
               const SizedBox(width: 10),
               // Scan on shows at a glance while the channel is free: a green
               // tinted capsule. On the coloured card (someone talks) it stays
               // white on the card's colour; off is grey.
-              Flexible(child: Builder(builder: (context) {
+              // Not flexible: a flexible chip would take half of the row from
+              // the name even though it is short.
+              Builder(builder: (context) {
                 final on = m.settings.scanMode;
                 final green = on && bg == scheme.surfaceContainerLow;
                 return Container(
@@ -444,7 +443,7 @@ class NowCard extends StatelessWidget {
                       softWrap: false,
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: green ? Tokens.online : fg.withValues(alpha: on ? 1 : .7))),
                 );
-              })),
+              }),
               const SizedBox(width: 6),
               Icon(CupertinoIcons.chevron_down, size: 16, color: fg.withValues(alpha: .75)),
             ],
@@ -472,6 +471,14 @@ class NowCard extends StatelessWidget {
               ),
             ),
             if (since != null) Elapsed(since, style: text.titleMedium?.copyWith(color: fg, fontWeight: FontWeight.w600)),
+            // The group number sits here while nothing happens, so the name
+            // above has the whole line. Hidden while receiving or sending,
+            // and on a very narrow screen.
+            if (tg != null && bg == scheme.surfaceContainerLow && MediaQuery.sizeOf(context).width >= 300)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text('TG ${tg.gssi}', key: const ValueKey('now-tg'), style: text.labelLarge?.copyWith(color: fg.withValues(alpha: .75), fontFeatures: const [FontFeature.tabularFigures()])),
+              ),
           ]),
         ]),
       ),

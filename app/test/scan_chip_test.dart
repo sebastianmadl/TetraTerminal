@@ -31,6 +31,9 @@ void main() {
     expect(find.byKey(const ValueKey('scan-chip-on')), findsOneWidget);
     expect(find.text('Scan'), findsOneWidget, reason: 'the word stays, the colour is not the only sign');
     expect(chipText(), Tokens.online);
+    // Idle: the group number sits in the status line, below the name.
+    expect(find.byKey(const ValueKey('now-tg')), findsOneWidget);
+    expect(t.getTopLeft(find.text('TG 91')).dy, greaterThan(t.getBottomLeft(find.text('91 WW')).dy - 1));
 
     m.settings.scanMode = false;
     m.notifyListeners();
@@ -47,6 +50,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('scan-chip-on')), findsNothing);
     expect(chipText(), Colors.white);
+    expect(find.byKey(const ValueKey('now-tg')), findsNothing, reason: 'hidden while receiving');
     m.handleEvent(const AppEvent.groupTxEnded(gssi: 91, callId: 'c1', cause: 0));
     await t.pump(const Duration(seconds: 30));
   });
