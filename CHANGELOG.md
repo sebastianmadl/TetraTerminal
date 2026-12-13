@@ -9,6 +9,22 @@ chain, PoC radio support, phone-style calls and the messages rework.
 Entries marked *(not yet verified on a device)* compile and pass the automated
 tests but still wait for a test on real hardware.
 
+## 1.9.21 (2026-12-13)
+
+- Scan in the status card: with scan on and the channel free the "Scan"
+  capsule is tinted green, so it shows at a glance that the radio is
+  scanning. Off it stays grey ("Scan off"); while someone talks it stays
+  white on the coloured card. The number of scanned groups is no longer
+  shown there (it is in the group menu).
+- Reconnecting: after a lost connection the app tries again after 1, 2,
+  4 and 10 seconds, then every 30 seconds (the 10 second step is new).
+  A connection that died silently, for example on a change of network, is
+  now noticed: three pings in a row without an answer and the app drops
+  it and connects anew, instead of showing "Online" with nothing coming
+  in. Android: while the connection is lost the app keeps the device
+  awake (for ten minutes at most), so it also reconnects with the screen
+  locked. *(not yet verified on a device)*
+
 ## 1.9.20 (2026-12-12)
 
 - Group call left open at the server: when another radio keyed up on the

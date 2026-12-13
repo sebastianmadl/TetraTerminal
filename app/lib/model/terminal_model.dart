@@ -480,6 +480,8 @@ class TerminalModel extends ChangeNotifier with WidgetsBindingObserver {
     super.notifyListeners();
     // The widget always gets the status; the Live Activity runs while `live`.
     live.update(liveStatus());
+    // Android: awake while the link is lost, so the reconnect runs locked too.
+    unawaited(live.reconnectWake(_wantOnline && link != LinkState.online));
     _updateLed();
   }
 

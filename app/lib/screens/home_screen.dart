@@ -428,15 +428,23 @@ class NowCard extends StatelessWidget {
               Text('TG ${tg.gssi}', style: text.labelLarge?.copyWith(color: fg.withValues(alpha: .75), fontFeatures: const [FontFeature.tabularFigures()])),
             if (picker) ...[
               const SizedBox(width: 10),
-              Flexible(child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(color: fg.withValues(alpha: m.settings.scanMode ? .16 : .08), borderRadius: BorderRadius.circular(11)),
-                child: Text(m.settings.scanMode ? 'Scan · ${m.settings.talkgroups.where((t) => t.scan).length}' : tr('Scan off'),
-                    maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    softWrap: false,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg.withValues(alpha: m.settings.scanMode ? 1 : .7))),
-              )),
+              // Scan on shows at a glance while the channel is free: a green
+              // tinted capsule. On the coloured card (someone talks) it stays
+              // white on the card's colour; off is grey.
+              Flexible(child: Builder(builder: (context) {
+                final on = m.settings.scanMode;
+                final green = on && bg == scheme.surfaceContainerLow;
+                return Container(
+                  key: ValueKey(green ? 'scan-chip-on' : 'scan-chip'),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(color: green ? Tokens.online.withValues(alpha: .2) : fg.withValues(alpha: on ? .16 : .08), borderRadius: BorderRadius.circular(11)),
+                  child: Text(on ? 'Scan' : tr('Scan off'),
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      softWrap: false,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: green ? Tokens.online : fg.withValues(alpha: on ? 1 : .7))),
+                );
+              })),
               const SizedBox(width: 6),
               Icon(CupertinoIcons.chevron_down, size: 16, color: fg.withValues(alpha: .75)),
             ],

@@ -25,6 +25,13 @@
 
 ## What's new
 
+### 1.9.21 (2026-12-13)
+
+- The "Scan" capsule in the status card is green while scan is on and the
+  channel is free.
+- Reconnect: a silently dead connection is noticed and set up anew, also
+  with the Android screen locked; waits 1, 2, 4, 10, then 30 s.
+
 ### 1.9.20 (2026-12-12)
 
 - Fix: another radio keying up while you transmit only takes over with a
@@ -36,12 +43,6 @@
   Audio › Replay, off by default). In memory only, the oldest is replaced.
 - Very small screens (2.4" PoC radios): the keypad fits, with flat keys
   sized to the screen.
-
-### 1.9.18 (2026-12-12)
-
-- Hytera PDC680: implementation finished. The big PTT key, microphone, knob
-  and status LED and the SOS key now work together as one complete radio
-  profile.
 
 ## What it does
 

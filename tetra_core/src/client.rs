@@ -701,6 +701,19 @@ async fn flush(ws: &mut Ws, s: &mut Session) -> Result<(), tokio_tungstenite::tu
     ws.flush().await
 }
 
+/// Waits between connection attempts: 1, 2, 4, 10 s, then every 30 s.
+const RECONNECT_STEPS: [u64; 5] = [1, 2, 4, 10, 30];
+
+/// The wait after one of `current` that failed.
+fn next_backoff(current: Duration) -> Duration {
+    let next = RECONNECT_STEPS.iter().copied().find(|s| *s > current.as_secs()).unwrap_or(RECONNECT_STEPS[RECONNECT_STEPS.len() - 1]);
+    Duration::from_secs(next)
+}
+
+/// This many pings in a row without an answer: the connection is dead (a
+/// network change the socket never heard of). It is dropped and set up anew.
+const DEAD_AFTER_MISSED_PINGS: u32 = 3;
+
 async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, events: mpsc::UnboundedSender<ClientEvent>) {
     let mut s = Session::new(cfg, events);
     let mut backoff = Duration::from_secs(1);
@@ -737,7 +750,7 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
                         }
                     }
                 }
-                backoff = (backoff * 2).min(Duration::from_secs(30));
+                backoff = next_backoff(backoff);
                 continue;
             }
         };
@@ -787,6 +800,9 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
                 _ = rereg.tick() => { let r = s.reregistration(); s.out.extend(r); }
                 _ = probe.tick() => s.probe(Instant::now()),
             }
+            if s.pinger.missed >= DEAD_AFTER_MISSED_PINGS {
+                break "no answer from the server".into();
+            }
             if let Err(e) = flush(&mut ws, &mut s).await {
                 break e.to_string();
             }
@@ -799,6 +815,42 @@ async fn run(cfg: ClientConfig, mut cmds: mpsc::UnboundedReceiver<Command>, even
         s.out.clear();
         s.tx_queue.clear();
         s.emit(ClientEvent::Disconnected { reason });
+    }
+}
+
+#[cfg(test)]
+mod reconnect_tests {
+    use super::*;
+
+    #[test]
+    fn reconnect_waits_1_2_4_10_then_every_30_seconds() {
+        let mut d = Duration::from_secs(1);
+        let mut seen = vec![d.as_secs()];
+        for _ in 0..6 {
+            d = next_backoff(d);
+            seen.push(d.as_secs());
+        }
+        assert_eq!(seen, vec![1, 2, 4, 10, 30, 30, 30]);
+        // After a wrong password (60 s) it does not get faster again.
+        assert_eq!(next_backoff(Duration::from_secs(60)), Duration::from_secs(30));
+    }
+
+    #[test]
+    fn three_pings_without_an_answer_mean_a_dead_link() {
+        let mut p = Pinger::default();
+        let mut now = Instant::now();
+        let mut missed = 0;
+        for _ in 0..200 {
+            if let Some(Probe::Missed) = p.poll(now, false) {
+                missed += 1;
+                if p.missed >= DEAD_AFTER_MISSED_PINGS {
+                    break;
+                }
+            }
+            now += Duration::from_millis(500);
+        }
+        assert_eq!(missed, 3);
+        assert_eq!(p.missed, DEAD_AFTER_MISSED_PINGS);
     }
 }
 

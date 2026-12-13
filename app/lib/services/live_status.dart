@@ -35,6 +35,17 @@ class LiveStatus {
     await _call('end', null);
   }
 
+  /// Android: keeps the CPU awake while the connection is lost and wanted
+  /// back, so the reconnect attempts also run with the screen locked (the
+  /// plugin lets go after ten minutes). iOS: nothing to do.
+  Future<void> reconnectWake(bool on) async {
+    if (_unavailable || !Platform.isAndroid || on == _wake) return;
+    _wake = on;
+    await _call('reconnectWake', on);
+  }
+
+  bool _wake = false;
+
   Future<void> _call(String method, Object? args) async {
     try {
       await _channel.invokeMethod<void>(method, args);
