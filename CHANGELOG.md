@@ -15,6 +15,8 @@ tests but still wait for a test on real hardware.
   sits at the end of the "Channel free" line and is hidden while receiving
   and sending. The Scan capsule no longer takes half of the line from the
   name. *(not yet verified on a device)*
+- The Scan capsule always reads "Scan" and keeps its width: green while
+  scan is on, grey while it is off.
 
 ## 1.9.21 (2026-12-13)
 

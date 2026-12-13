@@ -31,6 +31,7 @@ void main() {
     expect(find.byKey(const ValueKey('scan-chip-on')), findsOneWidget);
     expect(find.text('Scan'), findsOneWidget, reason: 'the word stays, the colour is not the only sign');
     expect(chipText(), Tokens.online);
+    final onWidth = t.getSize(find.byKey(const ValueKey('scan-chip-on'))).width;
     // Idle: the group number sits in the status line, below the name.
     expect(find.byKey(const ValueKey('now-tg')), findsOneWidget);
     expect(t.getTopLeft(find.text('TG 91')).dy, greaterThan(t.getBottomLeft(find.text('91 WW')).dy - 1));
@@ -39,7 +40,10 @@ void main() {
     m.notifyListeners();
     await t.pump();
     expect(find.byKey(const ValueKey('scan-chip-on')), findsNothing);
-    expect(find.text('Scan off'), findsOneWidget);
+    expect(find.text('Scan off'), findsNothing, reason: 'same word on and off, the capsule keeps its width');
+    expect(find.text('Scan'), findsOneWidget);
+    expect(t.widget<Text>(find.text('Scan')).semanticsLabel, 'Scan off');
+    expect(t.getSize(find.byKey(const ValueKey('scan-chip'))).width, onWidth);
     expect(chipText(), isNot(Tokens.online));
 
     // Someone talks: the card is coloured, the chip stays white on it.

@@ -437,7 +437,10 @@ class NowCard extends StatelessWidget {
                   key: ValueKey(green ? 'scan-chip-on' : 'scan-chip'),
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(color: green ? Tokens.online.withValues(alpha: .2) : fg.withValues(alpha: on ? .16 : .08), borderRadius: BorderRadius.circular(11)),
-                  child: Text(on ? 'Scan' : tr('Scan off'),
+                  // Always the same word, so the capsule keeps its width: on is
+                  // green (white on a coloured card), off is grey.
+                  child: Text('Scan',
+                      semanticsLabel: on ? 'Scan' : tr('Scan off'),
                       maxLines: 1,
                       overflow: TextOverflow.clip,
                       softWrap: false,
